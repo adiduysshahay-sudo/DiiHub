@@ -164,7 +164,8 @@ local AllowedUsernames = {
     "yuukaonlione",
     "polyestered",
     "Z4L_Co",
-    "Adediuszx",
+    "Adediuszx", 
+    "GabbSkyyy",
 }
 
 local AllowedUserIds = {
