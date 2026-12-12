@@ -258,8 +258,8 @@ local AllowedUserIds = {
 --====================================
 local PremiumList = {
     Usernames = {
-        -- "UsernamePremium1",
-        -- "UsernamePremium2",
+         "adefabian7",
+         "Hantu_belau2",
     },
     UserIds = {
         -- 123456789,
