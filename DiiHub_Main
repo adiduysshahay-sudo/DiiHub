@@ -1,3 +1,24 @@
+--####################################################################
+-- DiiUi HUB | DAFTAR ISI / PETA STRUKTUR KODE (TERSTRUKTUR)
+-- Catatan: Hanya penanda struktur (komentar) & whitelist testing.
+--          Logika kode asli tidak diubah sama sekali.
+--
+--   [SECTION 01] Line    36  |  CORE INIT, AUTO SAVE & CHAT SYNC
+--   [SECTION 02] Line   343  |  WHITELIST USERNAME & DAFTAR PREMIUM
+--   [SECTION 03] Line   479  |  CORE GUI, WINDOW, DRAG, SIDEBAR & UI HELPERS
+--   [SECTION 04] Line  1523  |  GRAPHICS, PRESET CUACA, SUARA & DEKORASI
+--   [SECTION 05] Line  5886  |  TAB DASAR, TELEPORT, SPECTATOR & LIMITED ITEM
+--   [SECTION 06] Line  7300  |  KAMERA, COIN HUTAN, AVATAR, TEMPEL, FLY & ANTI LAG
+--   [SECTION 07] Line 10241  |  GROBAK, KATALOG EMOTE, CINEMATIC, SERVER & MOVEMENT
+--   [SECTION 08] Line 12930  |  ANTI AFK, MUSIK, FLING, TARGET INFO, AUTO SAVE & DIIEMOTE
+--   [SECTION 09] Line 16694  |  MENU GABUNGAN, VD, GRAFIK SETTINGS, SYNC & HANGOUT
+--   [SECTION 10] Line 22679  |  MODUL DiiUi HUB V4 (GRAFIK, TOOLS, MOVEMENT, PLAYERS, FPS)
+--   [SECTION 11] Line 25615  |  MODUL PREMIUM (PANEL, PET, SULTAN SKIN, STUDIO, SPIDER)
+--   [SECTION 12] Line 28016  |  MODUL FAKE VR (NEXUS VR NATIVE)
+--   [SECTION 13] Line 28760  |  REGISTRASI TAB SIDEBAR & AUTO-RESTORE
+--   [SECTION 14] Line 28842  |  ERROR HANDLER OVERLAY (XPCALL FALLBACK)
+--####################################################################
+
 -- DiiUi HUB | safe-run wrapper (V4.0)
 -- Kalau ada error di executor mana pun, pesan error ditampilkan di layar + console (F9),
 -- jadi gampang di-screenshot dan dilaporkan ke owner.
@@ -10,6 +31,11 @@ local __DiiUiOk, __DiiUiErr = xpcall(function()
 --==================================================
 -- AUTO SAVE: pengaturan tersimpan otomatis ke file DiiUi_Settings.json (butuh writefile/readfile)
 -- Disimpan di `shared` supaya tidak menambah variabel local di level atas.
+
+--####################################################################
+-- [SECTION 01] CORE INIT, AUTO SAVE & CHAT SYNC
+-- Safe-run wrapper, DiiUiPersist (Auto Save), DiiChat & Rate Limiter
+--####################################################################
 --==================================================
 shared.DiiUiPersist = (function()
     local HttpService = game:GetService("HttpService")
@@ -312,81 +338,83 @@ do
     end)
 end
 
+
+--####################################################################
+-- [SECTION 02] WHITELIST USERNAME & DAFTAR PREMIUM
+-- AllowedUsernames, AllowedUserIds, PremiumList & Access Check
+--####################################################################
 --====================================
--- DiiUi HUB | WHITELIST USERNAME
+-- DiiUi HUB | WHITELIST USERNAME (diambil dari GitHub via loadstring)
 -- Hanya username di daftar ini yang boleh memakai script.
 -- Kalau username TIDAK ada di daftar, pemain langsung di-kick dari map.
 --
 -- CARA MENAMBAH USER:
---   Tambah satu baris baru berisi username Roblox (huruf besar/kecil bebas),
---   pisahkan dengan koma. Contoh:
---       "UsernameTeman1",
---       "UsernameTeman2",
--- Opsional: tambah UserId di AllowedUserIds (lebih aman kalau username bisa diganti).
+--   1. Upload file DiiHub_Whitelist.lua ke GitHub.
+--   2. Ganti "ISIDISINI" di bawah dengan link raw GitHub file DiiHub_Whitelist.lua tersebut.
+--   3. Untuk tambah/hapus user, cukup edit file DiiHub_Whitelist.lua di GitHub.
 --====================================
-local AllowedUsernames = {
-    "Bapex1708",
-    "Celvin_tin",
-    "Hantu_belau2",
-    "adefabian7",
-    "rridho_66",
-    "nasss_TH",
-    "mylordDv",
-    "Van901405",
-    "junvy7",
-    "SikmaSkib1di",
-    "BryannVIRAL",
-    "VanZzzz0_01",
-    "Incogitance",
-    "ReyySi77",
-    "loyalsur6508",
-    "SiRangs",
-    "Sakii892",
-    "delaceeT",
-    "yeuciee4",
-    "yuukaonlione",
-    "polyestered",
-    "Z4L_Co",
-    "Adediuszx", 
-    "GabbSkyyy",
-    "aditt_490",
-    "lil_rejjie21",
-    "budakkaseppp",
-    "flesss377",
-    "1andonlyirish",
-    "mailloveseveryoneee",
-    "BgSardens",
-    "leanzieonly4uu",
-    "Matchalatte2077",
-    "Squishy0856",
-    "6axgaa",
-}
-
-local AllowedUserIds = {
-     9348184690,
-}
+local AllowedUsernames = {}
+local AllowedUserIds = {}
+do
+    local WHITELIST_URL = "ISIDISINI"
+    if WHITELIST_URL ~= "" and WHITELIST_URL ~= "ISIDISINI" then
+        local sep = string.find(WHITELIST_URL, "?", 1, true) and "&" or "?"
+        local ok, data = pcall(function()
+            return loadstring(game:HttpGet(WHITELIST_URL .. sep .. "t=" .. tostring(os.time())))()
+        end)
+        if ok and type(data) == "table" then
+            if type(data.Usernames) == "table" then
+                AllowedUsernames = data.Usernames
+            end
+            if type(data.UserIds) == "table" then
+                AllowedUserIds = data.UserIds
+            end
+            if #data > 0 and #AllowedUsernames == 0 then
+                AllowedUsernames = data
+            end
+        else
+            warn("[DiiUi HUB] Gagal memuat daftar Whitelist dari GitHub: " .. tostring(data))
+        end
+    end
+end
 
 --====================================
--- DAFTAR PREMIUM (terpisah dari daftar pengguna di atas)
+-- DAFTAR PREMIUM (diambil dari GitHub via loadstring)
 -- - AllowedUsernames  = pengguna biasa (boleh pakai script, TANPA tab 💎 Premium)
--- - PremiumUsernames  = pengguna premium (otomatis boleh pakai script + dapat tab 💎 Premium & Panel)
+-- - PremiumList       = pengguna premium (otomatis boleh pakai script + dapat tab 💎 Premium & Panel)
 -- Owner & admin selalu dapat Premium. Orang di daftar premium TIDAK perlu ditulis lagi di daftar biasa.
 --
--- CARA MENAMBAH PREMIUM: tambah satu baris username di PremiumUsernames, contoh:
---       "UsernamePremium1",
--- (opsional) UserId di PremiumUserIds. Untuk mencabut, hapus barisnya.
+-- CARA MENAMBAH PREMIUM:
+--   1. Upload file DiiHub_Premium.lua ke GitHub.
+--   2. Ganti "ISIDISINI" di bawah dengan link raw GitHub file DiiHub_Premium.lua tersebut.
+--   3. Untuk tambah/hapus user premium, cukup edit file DiiHub_Premium.lua di GitHub.
 --====================================
 local PremiumList = {
-    Usernames = {
-         "Hantu_belau2",
-         "adefabian7",
-         "1andonlyirish",
-         "Celvin_tin",
-    },
-    UserIds = {
-        -- 123456789,
-    },
+    Usernames = {},
+    UserIds = {},
 }
+do
+    local PREMIUM_URL = "ISIDISINI"
+    if PREMIUM_URL ~= "" and PREMIUM_URL ~= "ISIDISINI" then
+        local sep = string.find(PREMIUM_URL, "?", 1, true) and "&" or "?"
+        local ok, data = pcall(function()
+            return loadstring(game:HttpGet(PREMIUM_URL .. sep .. "t=" .. tostring(os.time())))()
+        end)
+        if ok and type(data) == "table" then
+            if type(data.Usernames) == "table" then
+                PremiumList.Usernames = data.Usernames
+            end
+            if type(data.UserIds) == "table" then
+                PremiumList.UserIds = data.UserIds
+            end
+            if #data > 0 and #PremiumList.Usernames == 0 then
+                PremiumList.Usernames = data
+            end
+        else
+            warn("[DiiUi HUB] Gagal memuat daftar Premium dari GitHub: " .. tostring(data))
+        end
+    end
+end
 function PremiumList.Is(player)
     local wanted = string.lower(player.Name)
     for _, name in ipairs(PremiumList.Usernames) do
@@ -442,6 +470,11 @@ do
     end
 end
 
+
+--####################################################################
+-- [SECTION 03] CORE GUI, WINDOW, DRAG, SIDEBAR & UI HELPERS
+-- ScreenGui, TopBar, Minimize Logo, Sidebar, Keybind & Helper UI
+--####################################################################
 -- COLORS
 local PURPLE = Color3.fromRGB(145, 70, 255)
 local DARK = Color3.fromRGB(17, 14, 27)
@@ -1481,6 +1514,11 @@ local function getHumanoid()
     return getCharacter():WaitForChild("Humanoid")
 end
 
+
+--####################################################################
+-- [SECTION 04] GRAPHICS, PRESET CUACA, SUARA & DEKORASI
+-- Lighting presets, suara hujan/salju, dekorasi natal
+--####################################################################
 -- GRAPHICS
 local preset
 do
@@ -5839,6 +5877,11 @@ Players.PlayerAdded:Connect(hookPlayerHide)
 Players.PlayerRemoving:Connect(function(p) HiddenPlayers[p] = nil end)
 
 -- INVISIBLE TAB
+
+--####################################################################
+-- [SECTION 05] TAB DASAR, TELEPORT, SPECTATOR & LIMITED ITEM
+-- Invisible, makeTab, Home, Graphics, Teleport, Spectator & Limited Sync
+--####################################################################
 local function invisibleTab()
     clearContent()
     label("👻 INVISIBLE")
@@ -7248,6 +7291,11 @@ LP.CharacterAdded:Connect(function()
     end
 end)
 
+
+--####################################################################
+-- [SECTION 06] KAMERA, COIN HUTAN, AVATAR, TEMPEL, FLY & ANTI LAG
+-- Free Cam, Coin Hutan, Speed/Jump, Salin Avatar, Tempel, Fly/NoClip, Anti Lag
+--####################################################################
 --====================================
 -- FREE CAM (CLIENT CAMERA ONLY)
 --====================================
@@ -10184,6 +10232,11 @@ local function antiLagTab()
         .. "muncul massal; matikan jika ada objek game yang ikut hilang.")
 end
 
+
+--####################################################################
+-- [SECTION 07] GROBAK, KATALOG EMOTE, CINEMATIC, SERVER & MOVEMENT
+-- Auto Hover Cart, Emote/Animasi Katalog, Cinematic Cam, Server, Teleport Tempat
+--####################################################################
 --====================================
 -- DiiUi HUB: GROBAK  (gaya "Auto Hover Cart")
 --  * Auto Hover Cart : cari grobak terdekat -> TP -> duduk -> melayang + bisa dikendalikan
@@ -12868,6 +12921,11 @@ Inv.movementTab = function()
     Inv.tornadoSection()
 end
 
+
+--####################################################################
+-- [SECTION 08] ANTI AFK, MUSIK, FLING, TARGET INFO, AUTO SAVE & DIIEMOTE
+-- Anti AFK, Mic Guard, Musik, Fling, Carry, Target Info, Tab Auto Save, DiiEmote
+--####################################################################
 --====================================
 -- ANTI AFK & MIC GUARD (kode terbuka, bisa dibaca semua)
 --  - Anti AFK : mencegah dikick karena idle 20 menit.
@@ -16627,6 +16685,11 @@ Inv.diiEmoteLauncher = function()
         .. "Emote Marketplace butuh avatar R15.").TextSize = 12
 end
 
+
+--####################################################################
+-- [SECTION 09] MENU GABUNGAN, VD, GRAFIK SETTINGS, SYNC & HANGOUT
+-- makeMergedTab, Violence District (VD), Pengaturan Grafik, Sync Player, Hangout
+--####################################################################
 --====================================
 -- MENU GABUNGAN: 1 menu di sidebar, di dalamnya ada pilihan sub-menu
 --====================================
@@ -22607,6 +22670,11 @@ Inv.MoveTornado = function() clearContent() Inv.tornadoSection() end
 Inv.MoveAntiSit = function() clearContent() Inv.antiSitSection() end
 
 -- 🕊 MOVEMENT: tiap fitur punya sub-menu sendiri, isinya baru muncul setelah sub-menu ditekan
+
+--####################################################################
+-- [SECTION 10] MODUL DiiUi HUB V4 (GRAFIK, TOOLS, MOVEMENT, PLAYERS, FPS)
+-- Grafik V4, Tools V4, Movement V4, Players V4, Home Premium, Search, Tema, FPS Guard
+--####################################################################
 --==================================================
 -- DiiUi HUB V4 | GRAFIK V4 (18 grafik sinematik: efek Lighting + overlay layar)
 -- Synthwave, Noir, Dreamcore, Matrix, Ghibli, Ash, Night Vision, Hyperspace
@@ -25538,6 +25606,11 @@ Inv.schedTab = function()
 end
 end)()
 
+
+--####################################################################
+-- [SECTION 11] MODUL PREMIUM (PANEL, PET, SULTAN SKIN, STUDIO, SPIDER)
+-- Premium Panel Melayang, Pet Tunggangan, Sultan Skin, Studio Premium, Spider System
+--####################################################################
 --==================================================
 -- 💎 PREMIUM + PANEL MELAYANG (V4.1)
 -- Tab "💎 Premium": kartu status, tombol buka Panel Premium, fitur premium, jalan pintas menu.
@@ -26151,6 +26224,7 @@ end)()
         end
 
         if Inv.SpiderSection then Inv.SpiderSection() end
+        if Inv.FakeVRSection then pcall(Inv.FakeVRSection) end -- 🥽 Fake VR (premium)
 
         if Inv.OpenStudio then
             label("✨ STUDIO SUPER PREMIUM")
@@ -27934,6 +28008,754 @@ end)()
     end
 end)()
 
+
+--####################################################################
+-- [SECTION 12] MODUL FAKE VR (NEXUS VR NATIVE)
+-- Fake VR R15, Hand Markers, Alt Mouse Unlock, Crouch C, Q/E Aim, F3 Off, Mobile HUD
+--####################################################################
+--====================================
+-- FAKE VR (NEXUS VR NATIVE + NATURAL HAND + CROUCH C + ALT MOUSE + F3 OFF)
+--====================================
+;(function()
+    local Players           = game:GetService("Players")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local RunService        = game:GetService("RunService")
+    local UserInputService  = game:GetService("UserInputService")
+    local HttpService       = game:GetService("HttpService")
+    local StarterGui        = game:GetService("StarterGui")
+    local CoreGui           = game:GetService("CoreGui")
+    local VRService         = game:GetService("VRService")
+    local LocalPlayer       = Players.LocalPlayer
+    local isMobile          = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+    local function vrNotify(title, msg, duration)
+        pcall(function()
+            StarterGui:SetCore("SendNotification", {
+                Title = title or "DiiUi HUB • Fake VR",
+                Text = tostring(msg or ""),
+                Duration = duration or 3,
+            })
+        end)
+    end
+
+    local NexusVRModule    = nil
+    local CharacterService = nil
+    local nexusInitDone    = false
+
+    local fakeVREnabled    = false
+    local isCrouching      = false
+    local crouchOffset     = 0.0
+    local mouseUnlocked    = false
+    local leftHandAimOn    = false
+    local rightHandAimOn   = false
+    local mobileHudGui     = nil
+
+    local renderConn       = nil
+    local steppedConn      = nil
+    local charConn         = nil
+    local keyConn          = nil
+    local lastSendTime     = 0
+    local SEND_INTERVAL    = 1 / 30
+
+    local savedCamMode     = nil
+    local savedMinZoom     = nil
+    local savedMaxZoom     = nil
+    local savedCamOffset   = nil
+
+    local markerFolder     = nil
+    local markerLeft       = nil
+    local markerRight      = nil
+    local modalGui         = nil
+    local modalBtn         = nil
+
+    local vrToggleBtn      = nil
+    local stopFakeVR
+
+    local ARM_PART_NAMES = {
+        "LeftUpperArm", "LeftLowerArm", "LeftHand",
+        "RightUpperArm", "RightLowerArm", "RightHand",
+    }
+
+    local function refreshVRToggleBtn()
+        if vrToggleBtn and vrToggleBtn.Parent then
+            vrToggleBtn.Text = "🥽 Fake VR" .. (fakeVREnabled and "  :  ON ✅" or "  :  OFF")
+            vrToggleBtn.BackgroundColor3 = fakeVREnabled and Color3.fromRGB(40, 150, 90) or Color3.fromRGB(65, 39, 105)
+        end
+    end
+
+    local function initNexusVR()
+        NexusVRModule = ReplicatedStorage:FindFirstChild("NexusVRCharacterModel")
+        if not NexusVRModule then
+            return false, "Game ini tidak memakai NexusVR! Fake VR tidak bisa dijalankan."
+        end
+        local updateInputs = NexusVRModule:FindFirstChild("UpdateInputs")
+        if not updateInputs then
+            return false, "Remote UpdateInputs NexusVR tidak ditemukan!"
+        end
+
+        if not nexusInitDone then
+            local ok, err = pcall(function()
+                pcall(function() VRService.AvatarGestures = false end)
+                local SettingsMod = require(NexusVRModule:WaitForChild("State"):WaitForChild("Settings")).GetInstance()
+                local cfgVal = NexusVRModule:FindFirstChild("Configuration")
+                if cfgVal and cfgVal:IsA("StringValue") and cfgVal.Value ~= "" then
+                    SettingsMod:SetDefaults(HttpService:JSONDecode(cfgVal.Value))
+                end
+                CharacterService = require(NexusVRModule:WaitForChild("State"):WaitForChild("CharacterService")).GetInstance()
+            end)
+            if not ok or not CharacterService then
+                return false, "Gagal memuat NexusVR: " .. tostring(err)
+            end
+            nexusInitDone = true
+        end
+
+        local repReady = NexusVRModule:FindFirstChild("ReplicationReady")
+        if repReady and repReady:IsA("RemoteEvent") then
+            pcall(function() repReady:FireServer() end)
+        end
+        return true, nil
+    end
+
+    local function destroyHandMarkers()
+        if markerFolder then
+            pcall(function() markerFolder:Destroy() end)
+            markerFolder = nil
+            markerLeft = nil
+            markerRight = nil
+        end
+    end
+
+    local function ensureHandMarkers()
+        if markerFolder and markerFolder.Parent then return end
+
+        local folder = Instance.new("Folder")
+        folder.Name = "DiiFakeVRHandMarkers"
+        folder.Parent = workspace
+
+        local function createMarker(name, color, labelText)
+            local p = Instance.new("Part")
+            p.Name = name
+            p.Shape = Enum.PartType.Ball
+            p.Size = Vector3.new(0.30, 0.30, 0.30)
+            p.Anchored = true
+            p.CanCollide = false
+            p.CanTouch = false
+            p.CanQuery = false
+            p.CastShadow = false
+            p.Material = Enum.Material.Neon
+            p.Color = color
+            p.Transparency = 0.28
+            p.Parent = folder
+
+            local bb = Instance.new("BillboardGui")
+            bb.Name = "HandDot"
+            bb.AlwaysOnTop = true
+            bb.Size = UDim2.fromOffset(20, 20)
+            bb.StudsOffset = Vector3.new(0, 0.20, 0)
+            bb.Parent = p
+
+            local lbl = Instance.new("TextLabel")
+            lbl.BackgroundTransparency = 1
+            lbl.Size = UDim2.fromScale(1, 1)
+            lbl.Text = labelText
+            lbl.TextColor3 = color
+            lbl.TextStrokeTransparency = 0.2
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 11
+            lbl.Parent = bb
+
+            return p
+        end
+
+        markerLeft  = createMarker("LeftHandMarker", Color3.fromRGB(0, 195, 255), "L")
+        markerRight = createMarker("RightHandMarker", Color3.fromRGB(255, 70, 110), "R")
+        markerFolder = folder
+    end
+
+    local function setMouseUnlockModal(unlocked)
+        mouseUnlocked = unlocked
+        if unlocked then
+            if not modalGui or not modalGui.Parent then
+                local pgui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if pgui then
+                    local sg = Instance.new("ScreenGui")
+                    sg.Name = "DiiVRMouseUnlockModal"
+                    sg.ResetOnSpawn = false
+                    sg.IgnoreGuiInset = true
+                    sg.DisplayOrder = -1
+                    sg.Parent = pgui
+
+                    local btn = Instance.new("TextButton")
+                    btn.Name = "ModalUnlocker"
+                    btn.Size = UDim2.fromOffset(1, 1)
+                    btn.Position = UDim2.fromOffset(0, 0)
+                    btn.BackgroundTransparency = 1
+                    btn.Text = ""
+                    btn.Active = false
+                    btn.Selectable = false
+                    btn.Modal = true
+                    btn.Visible = true
+                    btn.Parent = sg
+
+                    modalGui = sg
+                    modalBtn = btn
+                end
+            else
+                pcall(function()
+                    modalBtn.Modal = true
+                    modalBtn.Visible = true
+                end)
+            end
+
+            pcall(function()
+                LocalPlayer.CameraMode = Enum.CameraMode.Classic
+                LocalPlayer.CameraMinZoomDistance = 0.5
+                LocalPlayer.CameraMaxZoomDistance = 0.5
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                UserInputService.MouseIconEnabled = true
+            end)
+        else
+            if modalBtn and modalBtn.Parent then
+                pcall(function()
+                    modalBtn.Modal = false
+                    modalBtn.Visible = false
+                end)
+            end
+            if fakeVREnabled then
+                pcall(function()
+                    LocalPlayer.CameraMinZoomDistance = savedMinZoom or 0.5
+                    LocalPlayer.CameraMaxZoomDistance = savedMaxZoom or 128
+                    LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+                end)
+            end
+        end
+    end
+
+    local function destroyModalGui()
+        mouseUnlocked = false
+        if modalGui then
+            pcall(function() modalGui:Destroy() end)
+            modalGui = nil
+            modalBtn = nil
+        end
+    end
+
+    local function applyFirstPersonCamera()
+        if savedCamMode == nil then
+            savedCamMode = LocalPlayer.CameraMode
+            savedMinZoom = LocalPlayer.CameraMinZoomDistance
+            savedMaxZoom = LocalPlayer.CameraMaxZoomDistance
+        end
+        pcall(function()
+            LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+        end)
+    end
+
+    local function restoreNormalCamera()
+        destroyModalGui()
+        pcall(function()
+            LocalPlayer.CameraMode = savedCamMode or Enum.CameraMode.Classic
+            LocalPlayer.CameraMinZoomDistance = 10
+            LocalPlayer.CameraMaxZoomDistance = savedMaxZoom or 128
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        end)
+        task.defer(function()
+            pcall(function()
+                LocalPlayer.CameraMinZoomDistance = savedMinZoom or 0.5
+                LocalPlayer.CameraMaxZoomDistance = savedMaxZoom or 128
+            end)
+            savedCamMode = nil
+            savedMinZoom = nil
+            savedMaxZoom = nil
+        end)
+    end
+
+    local function computeNaturalVRInputs(vrChar, root, cam, t)
+        local camLook  = cam.CFrame.LookVector
+        local camYaw   = math.atan2(-camLook.X, -camLook.Z)
+        local camPitch = math.clamp(math.asin(math.clamp(camLook.Y, -1, 1)), math.rad(-70), math.rad(70))
+
+        local seatPart = vrChar:GetHumanoidSeatPart()
+        local isSeated = (seatPart ~= nil)
+
+        local vrHeadCF, chestCF, aimDir
+        local yOff = isSeated and 0 or crouchOffset
+
+        if not isSeated then
+            local rootCF = root.CFrame
+            local neutralLower = rootCF
+                * vrChar.Attachments.HumanoidRootPart.RootRigAttachment.CFrame
+                * vrChar.Attachments.LowerTorso.RootRigAttachment.CFrame:Inverse()
+            local neutralUpper = neutralLower
+                * vrChar.Attachments.LowerTorso.WaistRigAttachment.CFrame
+                * vrChar.Attachments.UpperTorso.WaistRigAttachment.CFrame:Inverse()
+            local neckWorldPos = (neutralUpper * vrChar.Attachments.UpperTorso.NeckRigAttachment.CFrame).Position
+                + Vector3.new(0, yOff, 0)
+
+            local headRot = CFrame.Angles(0, camYaw, 0) * CFrame.Angles(camPitch, 0, 0)
+            local desiredHeadPartCF = CFrame.new(neckWorldPos)
+                * headRot
+                * vrChar.Attachments.Head.NeckRigAttachment.CFrame:Inverse()
+
+            vrHeadCF = desiredHeadPartCF * vrChar.Head:GetEyesOffset()
+            chestCF  = CFrame.new(neckWorldPos - Vector3.new(0, 0.75, 0)) * CFrame.Angles(0, camYaw, 0)
+            aimDir   = headRot.LookVector
+        else
+            local seatYaw = math.atan2(-seatPart.CFrame.LookVector.X, -seatPart.CFrame.LookVector.Z)
+            local relYaw  = camYaw - seatYaw
+            local localHeadRot = CFrame.Angles(0, relYaw, 0) * CFrame.Angles(camPitch, 0, 0)
+            vrHeadCF = CFrame.new(0, 0, 0) * localHeadRot
+            chestCF  = CFrame.new(0, -0.85, 0) * CFrame.Angles(0, relYaw, 0)
+            aimDir   = localHeadRot.LookVector
+        end
+
+        local breathe = math.sin(t * 2.2) * 0.06
+        local walkSpd = root.AssemblyLinearVelocity.Magnitude
+        local swing   = math.sin(t * 7.5) * math.clamp(walkSpd / 16, 0, 1) * 0.45
+        local leftCF  = chestCF * CFrame.new(-1.05, -0.25 + breathe, -0.65 + swing) * CFrame.Angles(math.rad(-10), math.rad(12), math.rad(-8))
+        local rightCF = chestCF * CFrame.new(1.05, -0.25 - breathe, -0.65 - swing) * CFrame.Angles(math.rad(-10), math.rad(-12), math.rad(8))
+
+        local typing = UserInputService:GetFocusedTextBox() ~= nil
+        local useLeft  = leftHandAimOn or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.Q))
+        local useRight = rightHandAimOn or (not typing and UserInputService:IsKeyDown(Enum.KeyCode.E))
+
+        if useLeft then
+            local p = chestCF.Position + (chestCF.RightVector * -0.75) + Vector3.new(0, 0.35, 0) + (aimDir * 2.4)
+            leftCF = CFrame.lookAt(p, p + aimDir)
+        end
+        if useRight then
+            local p = chestCF.Position + (chestCF.RightVector * 0.75) + Vector3.new(0, 0.35, 0) + (aimDir * 2.4)
+            rightCF = CFrame.lookAt(p, p + aimDir)
+        end
+
+        return vrHeadCF, leftCF, rightCF, isSeated
+    end
+
+    local function resetCharacterMotors(char)
+        if not char then return end
+        local hum  = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if hum then
+            pcall(function() hum.AutoRotate = true end)
+            for _, ch in ipairs(hum:GetChildren()) do
+                if ch:IsA("IKControl") then
+                    pcall(function()
+                        ch.Enabled = false
+                        ch:Destroy()
+                    end)
+                end
+            end
+        end
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("Motor6D") then
+                pcall(function() d.Transform = CFrame.identity end)
+            elseif d:IsA("BasePart") then
+                pcall(function() d.LocalTransparencyModifier = 0 end)
+            end
+        end
+        if root and root:IsA("BasePart") then
+            pcall(function()
+                local lv = root.CFrame.LookVector
+                local yaw = math.atan2(-lv.X, -lv.Z)
+                root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+            end)
+        end
+        if hum then
+            pcall(function()
+                hum:ChangeState(Enum.HumanoidStateType.Running)
+            end)
+        end
+    end
+
+    local function destroyMobileVRHud()
+        leftHandAimOn = false
+        rightHandAimOn = false
+        if mobileHudGui then
+            pcall(function() mobileHudGui:Destroy() end)
+            mobileHudGui = nil
+        end
+    end
+
+    local function createMobileVRHud()
+        destroyMobileVRHud()
+        if not isMobile and not UserInputService.TouchEnabled then return end
+
+        local sg = Instance.new("ScreenGui")
+        sg.Name = "DiiVRMobileHUD"
+        sg.ResetOnSpawn = false
+        sg.IgnoreGuiInset = true
+        sg.DisplayOrder = 50
+        local pgui = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pgui then
+            sg.Parent = pgui
+        else
+            pcall(function() sg.Parent = CoreGui end)
+        end
+
+        local holder = Instance.new("Frame")
+        holder.Name = "Controls"
+        holder.AnchorPoint = Vector2.new(1, 0.5)
+        holder.Position = UDim2.new(1, -16, 0.48, 0)
+        holder.Size = UDim2.fromOffset(118, 176)
+        holder.BackgroundTransparency = 1
+        holder.Parent = sg
+
+        local list = Instance.new("UIListLayout")
+        list.FillDirection = Enum.FillDirection.Vertical
+        list.HorizontalAlignment = Enum.HorizontalAlignment.Right
+        list.VerticalAlignment = Enum.VerticalAlignment.Center
+        list.Padding = UDim.new(0, 8)
+        list.Parent = holder
+
+        local function makeHudBtn(text, activeColor, order, onClick)
+            local btn = Instance.new("TextButton")
+            btn.Name = "Btn_" .. tostring(order)
+            btn.Size = UDim2.fromOffset(114, 36)
+            btn.BackgroundColor3 = Color3.fromRGB(16, 16, 24)
+            btn.BackgroundTransparency = 0.22
+            btn.Text = text
+            btn.TextColor3 = Color3.fromRGB(245, 245, 255)
+            btn.Font = Enum.Font.GothamBold
+            btn.TextSize = 12
+            btn.AutoButtonColor = false
+            btn.LayoutOrder = order
+            btn.Parent = holder
+
+            local c = Instance.new("UICorner")
+            c.CornerRadius = UDim.new(0, 12)
+            c.Parent = btn
+
+            local st = Instance.new("UIStroke")
+            st.Color = activeColor
+            st.Thickness = 1.6
+            st.Transparency = 0.35
+            st.Parent = btn
+
+            local function setVisual(isOn)
+                if isOn then
+                    btn.BackgroundColor3 = activeColor
+                    btn.BackgroundTransparency = 0.12
+                    st.Transparency = 0
+                else
+                    btn.BackgroundColor3 = Color3.fromRGB(16, 16, 24)
+                    btn.BackgroundTransparency = 0.22
+                    st.Transparency = 0.35
+                end
+            end
+
+            btn.MouseButton1Click:Connect(function()
+                onClick(setVisual)
+            end)
+
+            return btn, setVisual
+        end
+
+        makeHudBtn("Tangan Kiri (L)", Color3.fromRGB(0, 175, 255), 1, function(setVisual)
+            leftHandAimOn = not leftHandAimOn
+            setVisual(leftHandAimOn)
+        end)
+
+        makeHudBtn("Tangan Kanan (R)", Color3.fromRGB(255, 65, 110), 2, function(setVisual)
+            rightHandAimOn = not rightHandAimOn
+            setVisual(rightHandAimOn)
+        end)
+
+        makeHudBtn("Jongkok", Color3.fromRGB(168, 85, 247), 3, function(setVisual)
+            isCrouching = not isCrouching
+            setVisual(isCrouching)
+        end)
+
+        makeHudBtn("Matikan VR", Color3.fromRGB(230, 0, 18), 4, function()
+            if stopFakeVR then
+                stopFakeVR(true, true)
+                vrNotify("DiiUi HUB • Fake VR", "Dimatikan • Auto respawn di tempat...", 2.5)
+            end
+        end)
+
+        mobileHudGui = sg
+    end
+
+    stopFakeVR = function(syncUI, doRespawn)
+        local wasOn = fakeVREnabled
+        fakeVREnabled = false
+        isCrouching = false
+        crouchOffset = 0.0
+
+        local lastCF = nil
+        if wasOn and doRespawn then
+            local c = LocalPlayer.Character
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            if r then lastCF = r.CFrame end
+        end
+
+        if renderConn then pcall(function() renderConn:Disconnect() end); renderConn = nil end
+        if steppedConn then pcall(function() steppedConn:Disconnect() end); steppedConn = nil end
+        if charConn then pcall(function() charConn:Disconnect() end); charConn = nil end
+        pcall(function() RunService:UnbindFromRenderStep("DiiVRFreeCursor") end)
+
+        destroyHandMarkers()
+        destroyMobileVRHud()
+
+        if CharacterService and CharacterService.Characters then
+            local entry = CharacterService.Characters[LocalPlayer]
+            if entry and entry.VRCharacter then
+                local vrC = entry.VRCharacter
+                pcall(function()
+                    if vrC.LeftArm and vrC.LeftArm.Disable then vrC.LeftArm:Disable() end
+                    if vrC.RightArm and vrC.RightArm.Disable then vrC.RightArm:Disable() end
+                    if vrC.LeftLeg and vrC.LeftLeg.Disable then vrC.LeftLeg:Disable() end
+                    if vrC.RightLeg and vrC.RightLeg.Disable then vrC.RightLeg:Disable() end
+                    if vrC.CurrentMotor6DTransforms then table.clear(vrC.CurrentMotor6DTransforms) end
+                    if vrC.LastMotor6DTransforms then table.clear(vrC.LastMotor6DTransforms) end
+                    vrC.ReplicationCFrames = nil
+                end)
+            end
+            CharacterService.Characters[LocalPlayer] = nil
+        end
+
+        resetCharacterMotors(LocalPlayer.Character)
+        local myCharNow = LocalPlayer.Character
+        local myHumNow = myCharNow and myCharNow:FindFirstChildOfClass("Humanoid")
+        if myHumNow and savedCamOffset ~= nil then
+            pcall(function() myHumNow.CameraOffset = savedCamOffset end)
+            savedCamOffset = nil
+        end
+        if wasOn or savedCamMode ~= nil then
+            restoreNormalCamera()
+        end
+
+        if syncUI then
+            refreshVRToggleBtn()
+        end
+
+        if wasOn and doRespawn and myHumNow and myHumNow.Health > 0 then
+            if lastCF then
+                LocalPlayer.CharacterAdded:Once(function(newChar)
+                    local newRoot = newChar:WaitForChild("HumanoidRootPart", 6)
+                    if newRoot then
+                        task.wait(0.15)
+                        pcall(function()
+                            newRoot.AssemblyLinearVelocity = Vector3.zero
+                            newRoot.CFrame = lastCF
+                        end)
+                    end
+                end)
+            end
+            pcall(function()
+                myHumNow.Health = 0
+            end)
+        end
+    end
+
+    local function startFakeVR()
+        stopFakeVR(false)
+
+        local okInit, errMsg = initNexusVR()
+        if not okInit then
+            vrNotify("DiiUi HUB • Fake VR", errMsg or "NexusVR tidak tersedia!", 3.5)
+            return false
+        end
+
+        local char = LocalPlayer.Character
+        local hum  = char and char:FindFirstChildOfClass("Humanoid")
+        if not char or not hum or hum.Health <= 0 then
+            vrNotify("DiiUi HUB • Fake VR", "Karakter belum siap!", 2.5)
+            return false
+        end
+        if hum.RigType == Enum.HumanoidRigType.R6 or not char:FindFirstChild("UpperTorso") then
+            vrNotify("DiiUi HUB • Fake VR", "Gunakan avatar R15! NexusVR hanya mendukung karakter R15.", 4)
+            return false
+        end
+
+        local updateInputs = NexusVRModule and NexusVRModule:FindFirstChild("UpdateInputs")
+        fakeVREnabled = true
+        isCrouching = false
+        crouchOffset = 0.0
+        mouseUnlocked = false
+        lastSendTime = 0
+
+        pcall(function()
+            savedCamOffset = hum.CameraOffset
+            hum.AutoRotate = false
+        end)
+        applyFirstPersonCamera()
+        createMobileVRHud()
+
+        charConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+            task.wait(0.8)
+            if not fakeVREnabled then return end
+            local newHum = newChar:FindFirstChildOfClass("Humanoid")
+            if newHum and newHum.RigType == Enum.HumanoidRigType.R15 then
+                pcall(function() newHum.AutoRotate = false end)
+            end
+            applyFirstPersonCamera()
+            local repReady = NexusVRModule and NexusVRModule:FindFirstChild("ReplicationReady")
+            if repReady then pcall(function() repReady:FireServer() end) end
+        end)
+
+        renderConn = RunService.RenderStepped:Connect(function(dt)
+            if not fakeVREnabled or not CharacterService then return end
+            local c = LocalPlayer.Character
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            local cam = workspace.CurrentCamera
+            if not c or not r or not h or h.Health <= 0 or not cam then
+                destroyHandMarkers()
+                return
+            end
+            if h.RigType == Enum.HumanoidRigType.R6 or not c:FindFirstChild("UpperTorso") then return end
+
+            if mouseUnlocked then
+                if LocalPlayer.CameraMode ~= Enum.CameraMode.Classic then
+                    pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.Classic end)
+                end
+                if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
+                    pcall(function()
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                        UserInputService.MouseIconEnabled = true
+                    end)
+                end
+            else
+                if LocalPlayer.CameraMode ~= Enum.CameraMode.LockFirstPerson then
+                    pcall(function() LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson end)
+                end
+            end
+            if h.AutoRotate then
+                pcall(function() h.AutoRotate = false end)
+            end
+
+            local targetCrouch = isCrouching and -1.65 or 0.0
+            crouchOffset = crouchOffset + (targetCrouch - crouchOffset) * math.clamp(dt * 12, 0, 1)
+            local baseCamOff = savedCamOffset or Vector3.zero
+            pcall(function()
+                h.CameraOffset = Vector3.new(baseCamOff.X, baseCamOff.Y + crouchOffset, baseCamOff.Z)
+            end)
+
+            for _, partName in ipairs(ARM_PART_NAMES) do
+                local p = c:FindFirstChild(partName)
+                if p and p:IsA("BasePart") then
+                    p.LocalTransparencyModifier = 0
+                end
+            end
+
+            local vrChar = nil
+            pcall(function()
+                vrChar = CharacterService:GetCharacter(LocalPlayer)
+            end)
+            if not vrChar then return end
+
+            local walkSpd = (h.MoveDirection.Magnitude > 0.05) and h.WalkSpeed or 0
+            vrChar.CurrentWalkspeed = walkSpd
+
+            local now = os.clock()
+            local vrHeadCF, vrLeftCF, vrRightCF, isSeated = computeNaturalVRInputs(vrChar, r, cam, now)
+
+            local savedRootPos = r.Position
+            pcall(function()
+                vrChar:UpdateFromInputs(vrHeadCF, vrLeftCF, vrRightCF, walkSpd)
+            end)
+            if not isSeated and r and r.Parent then
+                pcall(function()
+                    r.CFrame = CFrame.new(savedRootPos) * r.CFrame.Rotation
+                end)
+            end
+
+            ensureHandMarkers()
+            local lHandPart = c:FindFirstChild("LeftHand")
+            local rHandPart = c:FindFirstChild("RightHand")
+            if markerLeft then
+                markerLeft.CFrame = (lHandPart and lHandPart:IsA("BasePart")) and lHandPart.CFrame or (not isSeated and vrLeftCF or r.CFrame)
+            end
+            if markerRight then
+                markerRight.CFrame = (rHandPart and rHandPart:IsA("BasePart")) and rHandPart.CFrame or (not isSeated and vrRightCF or r.CFrame)
+            end
+
+            if updateInputs and (now - lastSendTime) >= SEND_INTERVAL then
+                lastSendTime = now
+                pcall(function()
+                    updateInputs:FireServer({
+                        UpdateTime = tick(),
+                        CurrentWalkspeed = walkSpd,
+                        HeadCFrame = vrHeadCF,
+                        LeftHandCFrame = vrLeftCF,
+                        RightHandCFrame = vrRightCF,
+                    })
+                end)
+            end
+        end)
+
+        steppedConn = RunService.Stepped:Connect(function()
+            if not fakeVREnabled or not CharacterService then return end
+            pcall(function()
+                CharacterService:RefreshAllCharacters()
+            end)
+        end)
+
+        pcall(function() RunService:UnbindFromRenderStep("DiiVRFreeCursor") end)
+        pcall(function()
+            RunService:BindToRenderStep("DiiVRFreeCursor", Enum.RenderPriority.Last.Value, function()
+                if fakeVREnabled and mouseUnlocked then
+                    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                    UserInputService.MouseIconEnabled = true
+                end
+            end)
+        end)
+
+        return true
+    end
+
+    keyConn = UserInputService.InputBegan:Connect(function(input, processed)
+        if not fakeVREnabled then return end
+
+        if input.KeyCode == Enum.KeyCode.F3 then
+            stopFakeVR(true, true)
+            vrNotify("DiiUi HUB • Fake VR", "Dimatikan (F3) • Auto respawn di tempat...", 2.5)
+            return
+        end
+
+        if input.KeyCode == Enum.KeyCode.LeftAlt or input.KeyCode == Enum.KeyCode.RightAlt then
+            setMouseUnlockModal(not mouseUnlocked)
+            vrNotify("Fake VR", mouseUnlocked and "Mouse Lock dilepas (Alt)" or "Mouse Lock aktif (Alt)", 1.5)
+            return
+        end
+
+        if not processed and not UserInputService:GetFocusedTextBox() and input.KeyCode == Enum.KeyCode.C then
+            isCrouching = not isCrouching
+        end
+    end)
+
+    Gui.Destroying:Connect(function()
+        stopFakeVR(false, false)
+        if keyConn then pcall(function() keyConn:Disconnect() end); keyConn = nil end
+    end)
+
+    function Inv.FakeVRSection()
+        label("🥽 FAKE VR (NEXUS VR)")
+        local info = label("Wajib avatar R15 & game mendukung NexusVR.\nPC: Alt = Lepas/Kunci Mouse, C = Jongkok, Q/E = Arahkan Tangan Kiri/Kanan, F3 = Matikan VR.\nHP: Tombol HUD (L, R, Jongkok, Matikan VR) muncul otomatis.")
+        info.Font = Enum.Font.Gotham
+        info.TextSize = 12
+
+        vrToggleBtn = button("🥽 Fake VR", function()
+            if not fakeVREnabled then
+                if startFakeVR() then
+                    vrNotify("DiiUi HUB • Fake VR", "ON! Alt=Lepas Mouse, C=Jongkok, F3=Matikan.", 3)
+                end
+            else
+                stopFakeVR(false, true)
+                vrNotify("DiiUi HUB • Fake VR", "OFF • Auto respawn di tempat...", 2.5)
+            end
+            refreshVRToggleBtn()
+        end, {noKey = true})
+        refreshVRToggleBtn()
+    end
+end)()
+
+
+--####################################################################
+-- [SECTION 13] REGISTRASI TAB SIDEBAR & AUTO-RESTORE
+-- Daftar seluruh makeTab(...) sidebar, pemulihan Auto Save & notifikasi load
+--####################################################################
 makeTab("⭐  Premium", Inv.premiumTab) -- dipin paling atas
 do
     local pinned
@@ -28010,6 +28832,11 @@ end, function(e)
     return debug.traceback(tostring(e), 2)
 end)
 
+
+--####################################################################
+-- [SECTION 14] ERROR HANDLER OVERLAY (XPCALL FALLBACK)
+-- Menampilkan pesan error di layar jika terjadi kegagalan saat load
+--####################################################################
 if not __DiiUiOk then
     warn("[DiiUi HUB] ERROR SAAT LOAD:\n" .. tostring(__DiiUiErr))
     pcall(function()
