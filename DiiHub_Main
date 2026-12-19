@@ -356,8 +356,8 @@ end
 local AllowedUsernames = {}
 local AllowedUserIds = {}
 do
-    local WHITELIST_URL = "ISIDISINI"
-    if WHITELIST_URL ~= "" and WHITELIST_URL ~= "ISIDISINI" then
+    local WHITELIST_URL = "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Whitelist.lua"
+    if WHITELIST_URL ~= "" and WHITELIST_URL ~= "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Whitelist.lua" then
         local sep = string.find(WHITELIST_URL, "?", 1, true) and "&" or "?"
         local ok, data = pcall(function()
             return loadstring(game:HttpGet(WHITELIST_URL .. sep .. "t=" .. tostring(os.time())))()
