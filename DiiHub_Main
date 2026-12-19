@@ -357,7 +357,7 @@ local AllowedUsernames = {}
 local AllowedUserIds = {}
 do
     local WHITELIST_URL = "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Whitelist.lua"
-    if WHITELIST_URL ~= "" and WHITELIST_URL ~= "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Whitelist.lua" then
+    if string.sub(WHITELIST_URL, 1, 4) == "http" then
         local sep = string.find(WHITELIST_URL, "?", 1, true) and "&" or "?"
         local ok, data = pcall(function()
             return loadstring(game:HttpGet(WHITELIST_URL .. sep .. "t=" .. tostring(os.time())))()
@@ -395,7 +395,7 @@ local PremiumList = {
 }
 do
     local PREMIUM_URL = "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Premium.lua"
-    if PREMIUM_URL ~= "" and PREMIUM_URL ~= "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Premium.lua" then
+    if string.sub(PREMIUM_URL, 1, 4) == "http" then
         local sep = string.find(PREMIUM_URL, "?", 1, true) and "&" or "?"
         local ok, data = pcall(function()
             return loadstring(game:HttpGet(PREMIUM_URL .. sep .. "t=" .. tostring(os.time())))()
