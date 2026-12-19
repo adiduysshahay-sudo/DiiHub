@@ -13,7 +13,7 @@ return {
         "adefabian7",
         "1andonlyirish",
         "Celvin_tin",
-        "KurooNeko874",
+        "loyalsur6508",
     },
     UserIds = {
         -- 123456789,
