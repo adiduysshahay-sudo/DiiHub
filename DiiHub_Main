@@ -394,8 +394,8 @@ local PremiumList = {
     UserIds = {},
 }
 do
-    local PREMIUM_URL = "ISIDISINI"
-    if PREMIUM_URL ~= "" and PREMIUM_URL ~= "ISIDISINI" then
+    local PREMIUM_URL = "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Premium.lua"
+    if PREMIUM_URL ~= "" and PREMIUM_URL ~= "https://raw.githubusercontent.com/adiduysshahay-sudo/DiiHub/refs/heads/main/DiiHub_Premium.lua" then
         local sep = string.find(PREMIUM_URL, "?", 1, true) and "&" or "?"
         local ok, data = pcall(function()
             return loadstring(game:HttpGet(PREMIUM_URL .. sep .. "t=" .. tostring(os.time())))()
