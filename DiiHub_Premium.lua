@@ -14,7 +14,8 @@ return {
         "1andonlyirish",
         "Celvin_tin",
         "loyalsur6508",
-        "szkeanzy",      
+        "szkeanzy",   
+        "DPA0817",        
     },
     UserIds = {
         -- 123456789,
