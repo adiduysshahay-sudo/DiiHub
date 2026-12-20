@@ -32,7 +32,7 @@ return {
         "yuukaonlione",
         "haushh42",
         "Z4L_Co",
-        "Adediuszx",
+        "diza_gclf",
         "GabbSkyyy",
         "aditt_490",
         "lil_rejjie21",
