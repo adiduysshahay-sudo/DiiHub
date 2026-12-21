@@ -3994,7 +3994,7 @@ local function pillar(pos, h, d, color, mat) -- silinder berdiri, pos = dasar
 end
 local function glow(p, color, range, bright)
     local l = Instance.new("PointLight")
-    l.Color, l.Range, l.Brightness = color, range, bright or 1.5
+    l.Color, l.Range, l.Brightness = color, range * 0.7, (bright or 1.5) * 0.4
     l.Parent = p
 end
 
@@ -4173,17 +4173,6 @@ local function snowman(c)
     part(V(1.9, 0.5, 1.9), c * CF(0, 4.7, 0), rgb(200, 30, 40), Enum.Material.Fabric)
     part(V(1.3, 1.2, 1.3), c * CF(0, 6.8, 0), rgb(20, 20, 24))
 end
-local function block3D(c, digit, color) -- angka 3D tebal dari balok
-    local seg = {a = {0, 10, 6, 1.6}, b = {2.2, 7.5, 1.6, 5}, c = {2.2, 2.5, 1.6, 5}, d = {0, 0, 6, 1.6},
-        e = {-2.2, 2.5, 1.6, 5}, f = {-2.2, 7.5, 1.6, 5}, g = {0, 5, 6, 1.6}}
-    local use = ({["2"] = "abged", ["0"] = "abcdef", ["7"] = "abc"})[digit]
-    for ch in use:gmatch(".") do
-        local s = seg[ch]
-        local front = part(V(s[3], s[4], 1), c * CF(s[1], s[2] + 1, 0), color, NEON)
-        part(V(s[3], s[4], 2.4), c * CF(s[1], s[2] + 1, 1.7), color:Lerp(Color3.new(0, 0, 0), 0.45), Enum.Material.Metal)
-        if ch == "a" or ch == "g" then glow(front, color, 18, 1) end
-    end
-end
 local function board(p, w, h, lines)
     local holder = part(V(1, 1, 1), CF(p), Color3.new(), nil, nil, 1)
     local bb = Instance.new("BillboardGui")
@@ -4194,7 +4183,7 @@ local function board(p, w, h, lines)
     end
 end
 
-local function cinematic(base)
+local function cinematic(shots)
     local cam = workspace.CurrentCamera
     local sg = own(Instance.new("ScreenGui"))
     sg.IgnoreGuiInset, sg.ResetOnSpawn = true, false
@@ -4214,15 +4203,6 @@ local function cinematic(base)
     sg.Parent = LP:WaitForChild("PlayerGui")
     local title = text(sg, "HAPPY NEW YEAR 2027", rgb(255, 222, 120), 28, UDim2.fromScale(0, 0.28), UDim2.fromScale(1, 0.08))
     local sub = text(sg, "DiiHub • Winter Night Festival", rgb(225, 235, 255), 14, UDim2.fromScale(0, 0.36), UDim2.fromScale(1, 0.04))
-    -- tiap adegan: kamera dari, kamera ke, titik yang dilihat dari, ke
-    local shots = {
-        {V(0, 30, 34), V(0, 16, 6), V(0, 6, -50), V(0, 9, -60)},          -- pembuka
-        {V(-12, 6, -8), V(12, 7, -8), V(0, 10, -26), V(0, 10, -26)},      -- gerbang
-        {V(-12, 9, 14), V(-20, 8, -22), V(-36, 8, -10), V(-38, 9, -12)},  -- air mancur & sakura
-        {V(14, 10, 24), V(17, 7, -6), V(34, 3, 8), V(34, 3, -8)},         -- pasar malam
-        {V(-12, 12, 6), V(-22, 9, 14), V(-40, 6, 30), V(-40, 6, 30)},     -- kafe
-        {V(-22, 14, -52), V(8, 26, -40), V(0, 8, -102), V(0, 14, -102)},  -- angka 2027
-    }
     local oldType, t, done, conn = cam.CameraType, 0, false, nil
     local function finish()
         if done then return end
@@ -4237,13 +4217,13 @@ local function cinematic(base)
     cam.CameraType = Enum.CameraType.Scriptable
     conn = RunService.RenderStepped:Connect(function(dt)
         t = t + dt
-        local total = #shots * 5
+        local total = #shots * 6
         if t >= total then finish() return end
-        local s = shots[math.floor(t / 5) + 1]
-        local k = (t % 5) / 5
+        local s = shots[math.floor(t / 6) + 1]
+        local k = (t % 6) / 6
         k = k * k * (3 - 2 * k)
         cam.CameraType = Enum.CameraType.Scriptable
-        cam.CFrame = CFrame.lookAt(base:PointToWorldSpace(s[1]:Lerp(s[2], k)), base:PointToWorldSpace(s[3]:Lerp(s[4], k)))
+        cam.CFrame = CFrame.lookAt(s[1]:Lerp(s[2], k), s[3]:Lerp(s[4], k))
         title.Visible = t < 8 or t > total - 5
         sub.Visible = title.Visible
         skip.Text = "Lewati (" .. math.ceil(total - t) .. "s)"
@@ -4251,15 +4231,255 @@ local function cinematic(base)
     S.Conns[#S.Conns + 1] = conn
 end
 
+-- TITIK TERKUNCI: nil = otomatis mengikuti danau terbesar di map.
+-- Bisa diisi manual, contoh: FIXED_CENTER = Vector3.new(100, 5, -200)
+local FIXED_CENTER, FIXED_YAW, FIXED_RADIUS = nil, nil, 30
+
+local function terrainHit(x, z, fromY)
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Include
+    rp.FilterDescendantsInstances = {workspace.Terrain}
+    rp.IgnoreWater = false
+    return workspace:Raycast(V(x, fromY, z), V(0, -600, 0), rp)
+end
+local function isWater(x, z, y)
+    local h = terrainHit(x, z, y + 4)
+    return h ~= nil and h.Material == Enum.Material.Water
+end
+local function spawnPoint()
+    local s = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+    return s and s.Position or V(0, 0, 0)
+end
+-- cari danau terbesar; hasilnya sama di mana pun pemain berdiri
+local function findLake(from, token)
+    local STEP, N = 12, 45
+    local cells, count = {}, 0
+    for i = -N, N do
+        for j = -N, N do
+            local h = terrainHit(from.X + i * STEP, from.Z + j * STEP, from.Y + 300)
+            if h and h.Material == Enum.Material.Water then cells[i * 1000 + j] = {i, j, h.Position.Y} end
+            count = count + 1
+            if count % 1500 == 0 then
+                task.wait()
+                if S.Token ~= token then return nil end
+            end
+        end
+    end
+    local best
+    while next(cells) do
+        local key, first = next(cells)
+        cells[key] = nil
+        local group, k = {first}, 1
+        while group[k] do
+            local c = group[k]
+            for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+                local nk = (c[1] + d[1]) * 1000 + c[2] + d[2]
+                if cells[nk] then
+                    group[#group + 1] = cells[nk]
+                    cells[nk] = nil
+                end
+            end
+            k = k + 1
+        end
+        if not best or #group > #best then best = group end
+    end
+    if not best or #best < 6 then return nil end
+    local x, z = 0, 0
+    for _, c in ipairs(best) do x, z = x + c[1], z + c[2] end
+    x, z = x / #best, z / #best
+    local pick, dist = best[1], math.huge
+    for _, c in ipairs(best) do
+        local d = (c[1] - x) ^ 2 + (c[2] - z) ^ 2
+        if d < dist then pick, dist = c, d end
+    end
+    return V(from.X + pick[1] * STEP, pick[3], from.Z + pick[2] * STEP)
+end
+
+local function buildVillage(token)
+    local sp = spawnPoint()
+    local center = FIXED_CENTER or findLake(sp, token)
+    if S.Token ~= token then return end
+    local hasLake = center ~= nil and isWater(center.X, center.Z, center.Y)
+    if not center then
+        local h = terrainHit(sp.X, sp.Z - 60, sp.Y + 20)
+        center = V(sp.X, h and h.Position.Y or sp.Y - 3, sp.Z - 60)
+    end
+    local front = V(sp.X - center.X, 0, sp.Z - center.Z)
+    front = front.Magnitude > 1 and front.Unit or V(0, 0, 1)
+    if FIXED_YAW then front = CFrame.Angles(0, math.rad(FIXED_YAW), 0).LookVector end
+    local base = CFrame.lookAt(center, center - front)
+
+    local function ground(p)
+        local h = terrainHit(p.X, p.Z, center.Y + 120)
+        return V(p.X, h and h.Position.Y or center.Y, p.Z)
+    end
+    local function dirAt(deg)
+        return base:VectorToWorldSpace(V(math.sin(math.rad(deg)), 0, math.cos(math.rad(deg))))
+    end
+    local shores = {}
+    local function shore(deg)
+        deg = deg % 360
+        if not shores[deg] then
+            local d, r = dirAt(deg), FIXED_RADIUS
+            if hasLake then
+                r = 4
+                while r < 220 and isWater(center.X + d.X * r, center.Z + d.Z * r, center.Y) do r = r + 3 end
+            end
+            shores[deg] = r
+        end
+        return shores[deg]
+    end
+    -- titik di tepi danau: deg 0 = sisi depan, off = jarak dari tepi
+    local function at(deg, off) return ground(center + dirAt(deg) * (shore(deg) + off)) end
+    local function face(p) return CFrame.lookAt(p, V(center.X, p.Y, center.Z)) end
+    local function floor(c, w, d, color)
+        for x = -w, w do
+            for z = -d, d do
+                local p = ground((c * CF(x * 3, 0, z * 3)).Position)
+                part(V(2.85, 0.25, 2.85), CF(p + V(0, 0.12, 0)) * c.Rotation, color, Enum.Material.Cobblestone)
+            end
+        end
+    end
+    if not hasLake then
+        part(V(0.3, FIXED_RADIUS * 2, FIXED_RADIUS * 2), CF(center + V(0, 0.2, 0)) * ANG(0, 0, math.rad(90)), rgb(8, 16, 38), Enum.Material.Glass, CYL).Reflectance = 0.15
+    end
+
+    -- pagar berlampu mengikuti garis tepi danau
+    local prev
+    for deg = 0, 360, 6 do
+        local p = at(deg % 360, 1.5)
+        local gap = (deg % 360 >= 354 or deg % 360 <= 6) or (deg >= 132 and deg <= 144)
+        if not gap then
+            part(V(0.5, 2.6, 0.5), CF(p + V(0, 1.3, 0)), rgb(120, 72, 40), WOOD)
+            if prev and (p - prev).Magnitude < 40 then
+                for _, y in ipairs({1.1, 2.1}) do
+                    part(V(0.25, 0.3, (p - prev).Magnitude), CFrame.lookAt((p + prev) / 2 + V(0, y, 0), p + V(0, y, 0)), rgb(140, 86, 46), WOOD)
+                end
+            end
+            if deg % 18 == 0 then lamp(p + V(0, 3.1, 0), 12) end
+            prev = p
+        else
+            prev = nil
+        end
+    end
+
+    -- gerbang di tepi air: dua tiang neon kuning + balok toska
+    local gp = center + dirAt(0) * (shore(0) - 4)
+    local g = face(gp)
+    for _, x in ipairs({-11, 11}) do
+        local p = g:PointToWorldSpace(V(x, 0, 0))
+        pillar(p - V(0, 1, 0), 13, 1.4, rgb(255, 225, 60), NEON)
+        lamp(p + V(0, 13, 0), 22, rgb(255, 232, 110))
+    end
+    part(V(24, 1, 1), g * CF(0, 11, 0), rgb(50, 220, 240), NEON)
+    board(gp + V(0, 14, 0), 24, 5, {{"WELCOME 2027", rgb(255, 222, 90)}, {"DiiHub", rgb(160, 240, 255)}})
+
+    -- dermaga kayu menjorok ke air
+    local dock = face(center + dirAt(138) * shore(138))
+    for i = -3, 14 do part(V(11, 0.4, 1.4), dock * CF(0, 0.9, -i * 1.5), rgb(150, 92, 50), WOOD) end
+
+    -- pasar malam merah-putih + meja kursi di lantai batu
+    local market = face(at(285, 24))
+    floor(market, 6, 6, rgb(215, 208, 198))
+    for _, i in ipairs({-1, 0, 1}) do stall(face(ground((market * CF(i * 11, 0, 12)).Position))) end
+    for _, o in ipairs({{-9, -8}, {1, -10}, {10, -6}, {-4, 0}, {7, 2}}) do
+        table_(ground((market * CF(o[1], 0, o[2])).Position))
+    end
+
+    -- air mancur dikelilingi sakura
+    local f = at(232, 22)
+    floor(face(f), 5, 5, rgb(205, 200, 195))
+    for i, d in ipairs({14, 8, 4}) do
+        local y = (i - 1) * 2.4
+        pillar(f + V(0, y, 0), 1.2, d, rgb(225, 232, 245), Enum.Material.Marble)
+        pillar(f + V(0, y + 1.2, 0), 0.2, d - 1, rgb(90, 190, 240), NEON)
+        if i > 1 then pillar(f + V(0, y - 1.2, 0), 1.2, 1.4, rgb(225, 232, 245), Enum.Material.Marble) end
+    end
+    glow(part(V(1, 1, 1), CF(f + V(0, 7, 0)), rgb(150, 225, 255), nil, nil, 1), rgb(110, 205, 255), 26, 2)
+    for _, o in ipairs({{214, 16}, {228, 40}, {244, 34}, {252, 12}, {200, 30}}) do
+        sakura(at(o[1], o[2]), rgb(255, 160, 195))
+    end
+
+    -- kafe
+    local c = face(at(88, 34))
+    part(V(24, 9, 13), c * CF(0, 4.5, 0), rgb(232, 232, 236))
+    part(V(25, 1.4, 14), c * CF(0, 9.7, 0), rgb(36, 36, 46))
+    part(V(25, 0.5, 14), c * CF(0, 10.6, 0), rgb(235, 242, 255), Enum.Material.Snow)
+    part(V(6, 15, 1), c * CF(5, 7.5, -6.8), rgb(175, 40, 36))
+    part(V(4, 4, 0.3), c * CF(5, 12, -7.4), rgb(235, 190, 60))
+    for _, x in ipairs({-9, -4.5, 0, 10}) do
+        glow(part(V(3.6, 4.6, 0.3), c * CF(x, 3.6, -6.6), rgb(230, 170, 90), NEON, nil, 0.35), rgb(255, 180, 100), 12, 1)
+        part(V(0.25, 4.6, 0.2), c * CF(x, 3.6, -6.85), rgb(40, 34, 34))
+    end
+    board((c * CF(-5, 8, -7.6)).Position, 12, 2.4, {{"DiiHub CAFE", rgb(255, 225, 140)}})
+    for _, x in ipairs({-9, 0, 9}) do table_(ground((c * CF(x, 0, -14)).Position)) end
+
+    -- cemara, lampu jalan, boneka salju mengelilingi danau
+    for deg = 20, 340, 32 do pine(at(deg, (deg % 64 == 20) and 14 or 46), rng:NextNumber(0.85, 1.15)) end
+    for _, deg in ipairs({18, 52, 105, 165, 195, 265, 320, 342}) do
+        local p = at(deg, 9)
+        pillar(p, 9, 0.5, rgb(32, 34, 44), Enum.Material.Metal)
+        part(V(1.8, 0.4, 1.8), CF(p + V(0, 10, 0)), rgb(32, 34, 44), Enum.Material.Metal)
+        lamp(p + V(0, 9.3, 0), 24)
+    end
+    for _, o in ipairs({{14, 18}, {74, 14}, {190, 16}, {300, 40}, {336, 22}}) do snowman(face(at(o[1], o[2]))) end
+
+    part(V(34, 34, 34), CF(base:PointToWorldSpace(V(-130, 170, -330))), rgb(200, 208, 235), NEON, BALL)
+
+    local hosts = {}
+    for i = 1, 3 do
+        local h = part(V(1, 1, 1), CF(center), Color3.new(), nil, nil, 1)
+        local fx = Instance.new("ParticleEmitter")
+        fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        fx.Rate, fx.Lifetime, fx.Speed = 0, NumberRange.new(1.4, 2.4), NumberRange.new(20, 38)
+        fx.SpreadAngle, fx.Drag, fx.Acceleration = Vector2.new(180, 180), 1.5, V(0, -9, 0)
+        fx.Size, fx.LightEmission, fx.LightInfluence = ns({0, 1.6}, {1, 0.2}), 0.8, 0
+        fx.Parent = h
+        hosts[i] = {p = h, e = fx}
+    end
+    local cols = {rgb(255, 90, 160), rgb(90, 230, 255), rgb(255, 215, 90), rgb(180, 120, 255)}
+    local wait_, n = 0, 0
+    on(RunService.Heartbeat, function(dt)
+        wait_ = wait_ - dt
+        if wait_ > 0 then return end
+        wait_ = rng:NextNumber(0.7, 1.6)
+        n = n % #hosts + 1
+        hosts[n].p.CFrame = CF(base:PointToWorldSpace(V(rng:NextNumber(-70, 70), rng:NextNumber(50, 80), rng:NextNumber(-150, -60))))
+        hosts[n].e.Color = ColorSequence.new(cols[rng:NextInteger(1, #cols)])
+        hosts[n].e:Emit(UIS.TouchEnabled and 35 or 70)
+    end)
+
+    local function w(deg, off, y) return center + dirAt(deg) * (shore(deg) + off) + V(0, y, 0) end
+    local mid = center + V(0, 4, 0)
+    cinematic({
+        {w(0, 45, 34), w(0, 20, 16), mid, mid},                              -- seluruh danau
+        {w(352, 12, 7), w(8, 12, 7), gp + V(0, 10, 0), gp + V(0, 10, 0)},    -- gerbang
+        {w(40, 10, 14), w(70, 10, 12), mid, mid},                            -- tepi berpagar
+        {w(214, 2, 8), w(246, 2, 9), f + V(0, 6, 0), f + V(0, 6, 0)},        -- air mancur & sakura
+        {w(270, 6, 16), w(296, 4, 9), market.Position + V(0, 3, 0), market.Position + V(0, 3, 0)},
+        {w(78, 4, 14), w(100, 4, 10), c.Position + V(0, 5, 0), c.Position + V(0, 5, 0)},
+        {w(120, 14, 12), w(156, 14, 10), dock.Position, dock.Position},
+        {w(0, 16, 20), w(0, 70, 55), mid, mid},                              -- penutup
+    })
+    info("DiiHub", hasLake and "Selamat Tahun Baru 2027!" or "Danau tidak ditemukan, dipasang di dekat spawn")
+end
+
 GraphicsPresets.TahunBaru = function()
-    setLight({ClockTime = 0, Brightness = 1.6, GlobalShadows = true, ExposureCompensation = 0.1,
+    setLight({ClockTime = 0, Brightness = 1, GlobalShadows = true, ExposureCompensation = -0.2,
         FogStart = 160, FogEnd = 1200, FogColor = rgb(12, 18, 48),
         Ambient = rgb(62, 66, 120), OutdoorAmbient = rgb(78, 88, 150)})
     local a = getAtmo()
     a.Density, a.Offset, a.Glare, a.Haze = 0.22, 0.05, 0, 0.8
     a.Color, a.Decay = rgb(30, 40, 92), rgb(10, 14, 38)
-    addFx("ColorCorrectionEffect", "TahunBaru", {TintColor = rgb(238, 236, 255), Saturation = 0.18, Contrast = 0.18})
-    addFx("BloomEffect", "TahunBaruBloom", {Intensity = 0.65, Size = 28, Threshold = 1.05})
+    addFx("ColorCorrectionEffect", "TahunBaru", {TintColor = rgb(228, 230, 255), Saturation = 0.1, Contrast = 0.1, Brightness = -0.02})
+    -- bloom / sinar bawaan game dimatikan dulu supaya tidak silau (dipulihkan saat ganti grafik)
+    for _, fx in ipairs(game:GetService("Lighting"):GetChildren()) do
+        if (fx:IsA("BloomEffect") or fx:IsA("SunRaysEffect")) and fx.Enabled then
+            fx.Enabled = false
+            S.Restore[#S.Restore + 1] = function() fx.Enabled = true end
+        end
+    end
+    addFx("BloomEffect", "TahunBaruBloom", {Intensity = 0.2, Size = 18, Threshold = 1.7})
     setClouds(0, 0, rgb(40, 48, 90))
     applySnowGround()
     local white = ColorSequence.new(Color3.new(1, 1, 1))
@@ -4267,151 +4487,18 @@ GraphicsPresets.TahunBaru = function()
         return {Texture = texture, Rate = rate, Color = white, Size = NumberSequence.new(size),
             Transparency = ns({0, 1}, {0.1, 0.15}, {0.85, 0.15}, {1, 1}), Lifetime = NumberRange.new(9, 12),
             Speed = NumberRange.new(1.2, 2.4), SpreadAngle = Vector2.new(30, 30), Rotation = NumberRange.new(0, 360),
-            LightEmission = 0.9, LightInfluence = 0}
+            LightEmission = 0.4, LightInfluence = 0}
     end
     startWeather({Size = V(100, 1, 100), Height = 22, Count = 1, Props = flake(SMOKE_TEX, 35, 0.16),
         Extra = {{Count = 1, Props = flake("rbxasset://textures/particles/sparkles_main.dds", 7, 0.7)}}})
     sound(ABOUT_YOU_ID, 0.7)
-    local root = hero()
-    if not root then return end
-    local look = workspace.CurrentCamera.CFrame.LookVector
-    look = V(look.X, 0, look.Z)
-    if look.Magnitude < 0.1 then look = V(0, 0, -1) end
-    local base = CFrame.lookAt(root.Position, root.Position + look.Unit)
-    local function at(x, z) return ground(base:PointToWorldSpace(V(x, 0, z))) end
-    local function turn(p, yaw) return CF(p) * base.Rotation * ANG(0, math.rad(yaw or 0), 0) end
-
-    -- jalan paving
-    for z = -24, 30, 3 do
-        for x = -6, 6, 3 do
-            part(V(2.85, 0.25, 2.85), turn(at(x, z)) * CF(0, 0.1, 0), rgb(205, 196, 184), Enum.Material.Cobblestone)
-        end
-    end
-    -- gerbang: dua tiang neon kuning + balok toska
-    for _, x in ipairs({-11, 11}) do
-        local p = at(x, -26)
-        pillar(p, 13, 1.4, rgb(255, 230, 70), NEON)
-        pillar(p, 1.2, 3, rgb(45, 45, 55), Enum.Material.Metal)
-        lamp(p + V(0, 14, 0), 30, rgb(255, 232, 110))
-    end
-    local mid = at(0, -26)
-    part(V(24, 1, 1), turn(mid) * CF(0, 12, 0), rgb(50, 230, 255), NEON)
-    board(mid + V(0, 15, 0), 24, 5, {{"WELCOME 2027", rgb(255, 222, 90)}, {"DiiHub", rgb(160, 240, 255)}})
-
-    -- kolam malam, pagar berlampu, dermaga kayu
-    local pond = at(0, -60)
-    part(V(0.3, 46, 46), CF(pond + V(0, 0.2, 0)) * ANG(0, 0, math.rad(90)), rgb(8, 16, 38), Enum.Material.Glass, CYL).Reflectance = 0.2
-    for i = 0, 47 do
-        local an = i / 48 * math.pi * 2
-        if math.abs(an - math.pi / 2) > 0.3 then
-            local off = base:VectorToWorldSpace(V(math.cos(an) * 25, 0, math.sin(an) * 25))
-            local p = pond + off
-            part(V(0.5, 2.6, 0.5), CF(p + V(0, 1.3, 0)), rgb(120, 72, 40), WOOD)
-            local nx = pond + base:VectorToWorldSpace(V(math.cos(an + 0.131) * 25, 0, math.sin(an + 0.131) * 25))
-            part(V(0.25, 0.3, (nx - p).Magnitude), CFrame.lookAt((p + nx) / 2 + V(0, 1.9, 0), nx + V(0, 1.9, 0)), rgb(140, 86, 46), WOOD)
-            if i % 3 == 0 then lamp(p + V(0, 3.1, 0), 11) end
-        end
-    end
-    for i = 0, 11 do
-        part(V(9, 0.4, 1.4), turn(pond) * CF(0, 0.7, 24 - i * 1.5), rgb(150, 92, 50), WOOD)
-    end
-
-    -- angka 3D "2027"
-    local far = at(0, -102)
-    for i, d in ipairs({"2", "0", "2", "7"}) do
-        block3D(turn(far) * CF((i - 2.5) * 8.5, 1, 0), d, (i % 2 == 0) and rgb(80, 225, 255) or rgb(255, 205, 70))
-    end
-
-    -- pasar malam beratap merah-putih, meja & kursi di lantai batu
-    for i = -1, 1 do stall(turn(at(34, i * 11), 90)) end
-    for x = 17, 29, 3 do
-        for z = -10, 18, 3 do
-            part(V(2.85, 0.25, 2.85), turn(at(x, z)) * CF(0, 0.1, 0), rgb(220, 214, 205), Enum.Material.Cobblestone)
-        end
-    end
-    for _, o in ipairs({{21, -6}, {26, 2}, {20, 9}, {26, 15}}) do table_(at(o[1], o[2])) end
-
-    -- air mancur
-    local f = at(-32, -10)
-    for i, d in ipairs({14, 8, 4}) do
-        local y = (i - 1) * 2.4
-        pillar(f + V(0, y, 0), 1.2, d, rgb(225, 232, 245), Enum.Material.Marble)
-        pillar(f + V(0, y + 1.2, 0), 0.2, d - 1, rgb(90, 200, 255), NEON)
-        if i > 1 then pillar(f + V(0, y - 1.2, 0), 1.2, 1.4, rgb(225, 232, 245), Enum.Material.Marble) end
-    end
-    local jet = part(V(1, 1, 1), CF(f + V(0, 7, 0)), rgb(150, 225, 255), nil, nil, 1)
-    glow(jet, rgb(110, 205, 255), 28, 2.4)
-    local e = Instance.new("ParticleEmitter")
-    e.Texture, e.Rate, e.Color = SMOKE_TEX, 45, ColorSequence.new(rgb(180, 235, 255))
-    e.Lifetime, e.Speed, e.Acceleration = NumberRange.new(0.9, 1.2), NumberRange.new(9, 11), V(0, -20, 0)
-    e.SpreadAngle, e.Size, e.LightEmission = Vector2.new(16, 16), NumberSequence.new(0.5), 1
-    e.EmissionDirection = Enum.NormalId.Top
-    e.Parent = jet
-
-    for i, o in ipairs({{-44, -24}, {-46, -2}, {-36, -36}, {38, -30}, {-20, 6}}) do
-        sakura(at(o[1], o[2]), (i % 3 == 0) and rgb(205, 160, 255) or rgb(255, 160, 195))
-    end
-    for _, o in ipairs({{-16, -24}, {16, -24}, {-34, -60}, {34, -60}, {-24, -88}, {24, -88}, {44, 24}, {-16, 34}, {16, 36}, {48, -12}}) do
-        pine(at(o[1], o[2]), rng:NextNumber(0.85, 1.15))
-    end
-
-    -- lampu jalan
-    for _, z in ipairs({-14, 4, 22}) do
-        for _, x in ipairs({-9, 9}) do
-            local p = at(x, z)
-            pillar(p, 9, 0.5, rgb(32, 34, 44), Enum.Material.Metal)
-            part(V(1.8, 0.4, 1.8), CF(p + V(0, 10, 0)), rgb(32, 34, 44), Enum.Material.Metal)
-            lamp(p + V(0, 9.3, 0), 24)
-        end
-    end
-
-    -- kafe DiiHub
-    local c = turn(at(-44, 32), -60)
-    part(V(22, 9, 12), c * CF(0, 4.5, 0), rgb(232, 232, 236))
-    part(V(23, 1.4, 13), c * CF(0, 9.7, 0), rgb(36, 36, 46))
-    part(V(23, 0.5, 13), c * CF(0, 10.6, 0), rgb(240, 246, 255), Enum.Material.Snow)
-    part(V(6, 14, 1), c * CF(5, 7, -6.4), rgb(175, 40, 36))
-    part(V(4, 4, 0.3), c * CF(5, 11, -7), rgb(255, 205, 70), NEON)
-    for _, x in ipairs({-8, -3.5, 1, 9.5}) do
-        local win = part(V(3.6, 4.6, 0.3), c * CF(x, 3.6, -6.1), rgb(255, 196, 110), NEON, nil, 0.15)
-        part(V(0.25, 4.6, 0.2), c * CF(x, 3.6, -6.35), rgb(40, 34, 34))
-        glow(win, rgb(255, 180, 100), 14, 1.4)
-    end
-    board((c * CF(-4, 8, -7)).Position, 12, 2.4, {{"DiiHub CAFE", rgb(255, 225, 140)}})
-
-    for _, o in ipairs({{-14, 16}, {13, 26}, {-24, -28}, {42, 10}}) do
-        snowman(CFrame.lookAt(at(o[1], o[2]), V(root.Position.X, at(o[1], o[2]).Y, root.Position.Z)))
-    end
-
-    -- bulan
-    part(V(34, 34, 34), CF(base:PointToWorldSpace(V(-130, 170, -330))), rgb(228, 234, 255), NEON, BALL)
-
-    -- kembang api
-    local hosts = {}
-    for i = 1, 4 do
-        local h = part(V(1, 1, 1), CF(far), Color3.new(), nil, nil, 1)
-        local fx = Instance.new("ParticleEmitter")
-        fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-        fx.Rate, fx.Lifetime, fx.Speed = 0, NumberRange.new(1.4, 2.4), NumberRange.new(20, 38)
-        fx.SpreadAngle, fx.Drag, fx.Acceleration = Vector2.new(180, 180), 1.5, V(0, -9, 0)
-        fx.Size, fx.LightEmission, fx.LightInfluence = ns({0, 2}, {1, 0.2}), 1, 0
-        fx.Parent = h
-        hosts[i] = {p = h, e = fx}
-    end
-    local cols = {rgb(255, 90, 160), rgb(90, 230, 255), rgb(255, 215, 90), rgb(180, 120, 255), rgb(120, 255, 150)}
-    local wait_, n = 0, 0
-    on(RunService.Heartbeat, function(dt)
-        wait_ = wait_ - dt
-        if wait_ > 0 then return end
-        wait_ = rng:NextNumber(0.4, 1.1)
-        n = n % #hosts + 1
-        hosts[n].p.CFrame = CF(base:PointToWorldSpace(V(rng:NextNumber(-60, 60), rng:NextNumber(45, 75), rng:NextNumber(-160, -110))))
-        hosts[n].e.Color = ColorSequence.new(cols[rng:NextInteger(1, #cols)])
-        hosts[n].e:Emit(UIS.TouchEnabled and 45 or 90)
+    local token = S.Token
+    task.spawn(function()
+        local ok, err = pcall(buildVillage, token)
+        if not ok then warn("[DiiUi HUB] tahun baru: " .. tostring(err)) end
     end)
-    cinematic(base)
-    info("DiiHub", "Selamat Tahun Baru 2027!")
 end
+
 Gui.Destroying:Connect(shared.DiiWorldCleanup)
 end)()
 
