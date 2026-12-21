@@ -4171,47 +4171,80 @@ end
 local function spray(list, cf, width, len, color) -- satu helai ranting berdaun jarum
     for _, q in ipairs(leafTri(cf, width, len, 0.1, color, Enum.Material.Grass)) do list[#list + 1] = q end
 end
+local TREE_ASSET_ID = 0 -- isi ID model pohon dari Toolbox (0 = pakai pohon buatan script)
+local treeTemplate
+local function assetPine(p, s)
+    if TREE_ASSET_ID == 0 then return false end
+    if treeTemplate == nil then
+        local ok, res = pcall(function() return game:GetObjects("rbxassetid://" .. TREE_ASSET_ID)[1] end)
+        treeTemplate = (ok and res) or false
+        if not treeTemplate then warn("[DiiUi HUB] model pohon gagal dimuat, pakai pohon bawaan script") end
+    end
+    if not treeTemplate then return false end
+    local m = Instance.new("Model")
+    treeTemplate:Clone().Parent = m
+    for _, d in ipairs(m:GetDescendants()) do
+        if d:IsA("LuaSourceContainer") then
+            d:Destroy() -- script di dalam model tidak dipakai
+        elseif d:IsA("BasePart") then
+            d.Anchored, d.CanCollide, d.CanQuery = true, false, false
+        end
+    end
+    local _, size = m:GetBoundingBox()
+    if size.Y <= 0 then return false end
+    m:ScaleTo(18 * s / size.Y)
+    local cf, newSize = m:GetBoundingBox()
+    m:PivotTo(m:GetPivot() + (p + V(0, newSize.Y / 2 - 0.5, 0) - cf.Position))
+    m.Parent = folder()
+    return true
+end
 local function pine(p, s)
-    local bark = rgb(66, 46, 34)
+    if assetPine(p, s) then return end
+    local mobile = UIS.TouchEnabled
+    local bark = rgb(62, 44, 32)
     for i = 0, 4 do
-        local t = pillar(p + V(0, i * 3 * s - 0.4, 0), 3.2 * s, (1.45 - i * 0.26) * s, bark, Enum.Material.Wood)
+        local t = pillar(p + V(0, i * 3 * s - 0.6, 0), 3.2 * s, (1.6 - i * 0.29) * s, bark, Enum.Material.Wood)
         if i == 0 then solid(t) end
     end
-    local tiers = UIS.TouchEnabled and 8 or 12
-    local perTier = UIS.TouchEnabled and 5 or 7
+    local tiers = mobile and 9 or 13
+    local perTier = mobile and 5 or 6
+    local steps = mobile and 2 or 3
     for tier = 0, tiers - 1 do
         local f = tier / (tiers - 1)
-        local len = (5.8 - 4.3 * f) * s
-        local y = (2.8 + 11.8 * f) * s
+        local len = (5.6 - 4.4 * f) * s
+        local y = (2.6 + 12.2 * f) * s
         for k = 0, perTier - 1 do
-            local yaw = k * math.pi * 2 / perTier + tier * 0.61 + rng:NextNumber(-0.25, 0.25)
-            local l = len * rng:NextNumber(0.8, 1.15)
-            local c = CF(p + V(0, y + rng:NextNumber(-0.35, 0.35) * s, 0)) * ANG(0, yaw, 0)
-                * ANG(-math.rad(rng:NextNumber(12, 30)), 0, 0)
-            local green = rgb(22, 56, 40):Lerp(rgb(58, 100, 68), rng:NextNumber(0, 0.6) + f * 0.4)
-            local list = {part(V(0.16 * s, 0.16 * s, l * 0.8), c * CF(0, 0, -l * 0.4), bark, Enum.Material.Wood)}
-            spray(list, c * CF(0, 0, -l * 0.35) * ANG(0, 0, rng:NextNumber(-0.3, 0.3)), l * 0.34, l * 0.7, green)
-            for side = -1, 1, 2 do
-                spray(list, c * CF(0, -0.05, -l * 0.12) * ANG(0, side * 0.65, side * 0.35), l * 0.3, l * 0.62, green)
+            local yaw = k * math.pi * 2 / perTier + tier * 0.53 + rng:NextNumber(-0.2, 0.2)
+            local l = len * rng:NextNumber(0.85, 1.12)
+            local droop = math.rad(rng:NextNumber(14, 24) - 30 * f)
+            local c = CF(p + V(0, y + rng:NextNumber(-0.3, 0.3) * s, 0)) * ANG(0, yaw, 0) * ANG(-droop, 0, 0)
+            local green = rgb(24, 58, 40):Lerp(rgb(62, 104, 66), rng:NextNumber(0, 0.45) + f * 0.5)
+            local list = {part(V(0.14 * s, 0.14 * s, l * 0.85), c * CF(0, 0, -l * 0.42), bark, Enum.Material.Wood)}
+            for i = 0, steps - 1 do -- pasangan ranting kiri-kanan, makin pendek ke ujung
+                local d = i / steps
+                local n = l * (0.62 - 0.34 * d)
+                for side = -1, 1, 2 do
+                    spray(list, c * CF(0, -0.04 * i, -l * (0.12 + 0.62 * d)) * ANG(0, side * 0.82, side * rng:NextNumber(0.15, 0.55)),
+                        n * 0.55, n, green:Lerp(rgb(12, 34, 26), 0.35 * (1 - d)))
+                end
             end
-            if rng:NextNumber() < 0.75 then
-                list[#list + 1] = clump(c * CF(0, 0.16, -l * rng:NextNumber(0.45, 0.7)), V(l * 0.24, 0.22 * s, l * 0.4))
+            spray(list, c * CF(0, 0.05, -l * 0.68) * ANG(0, 0, rng:NextNumber(-0.3, 0.3)), l * 0.24, l * 0.42, green)
+            if (tier + k) % 3 == 0 then
+                list[#list + 1] = clump(c * CF(0, 0.14, -l * 0.62), V(l * 0.2, 0.14 * s, l * 0.3))
             end
             local rel = {}
             for i, q in ipairs(list) do rel[i] = c:ToObjectSpace(q.CFrame) end
             S.Sway[#S.Sway + 1] = {pivot = c, parts = list, rel = rel, phase = p.X * 0.1 + tier * 0.5 + k}
         end
     end
-    for i = 0, 3 do -- pucuk
-        leafTri(CF(p + V(0, 14.2 * s, 0)) * ANG(0, i * math.pi / 4, 0) * ANG(math.pi / 2, 0, 0), 1.1 * s, 2.6 * s, 0.1, rgb(46, 92, 62), Enum.Material.Grass)
+    for i = 0, 5 do -- pucuk rapat
+        leafTri(CF(p + V(0, (13.4 + (i % 3) * 0.6) * s, 0)) * ANG(0, i * math.pi / 3, 0) * ANG(math.rad(68), 0, 0), 0.8 * s, 2.4 * s, 0.1, rgb(54, 96, 62), Enum.Material.Grass)
     end
-    clump(CF(p + V(0, 16.7 * s, 0)), V(0.35, 0.6, 0.35))
-    for i = 1, 22 do -- lampu natal kecil hangat, berkelip
-        local f = i / 23
-        local a, r = i * 2.4, (5 - 3.9 * f) * s
-        local q = part(V(0.2, 0.2, 0.2), CF(p + V(math.cos(a) * r, (2.2 + 11.6 * f) * s, math.sin(a) * r)),
-            (i % 4 == 0) and rgb(255, 120, 90) or rgb(255, 208, 130), NEON, BALL)
-        S.Twinkle[#S.Twinkle + 1] = q
+    for i = 1, 20 do
+        local f = i / 21
+        local a, r = i * 2.4, (4.6 - 3.6 * f) * s
+        S.Twinkle[#S.Twinkle + 1] = part(V(0.2, 0.2, 0.2), CF(p + V(math.cos(a) * r, (2.2 + 11.6 * f) * s, math.sin(a) * r)),
+            rgb(255, 208, 130), NEON, BALL)
     end
     glow(part(V(0.2, 0.2, 0.2), CF(p + V(0, 6 * s, 0)), bark, nil, nil, 1), rgb(255, 200, 130), 18, 1)
 end
@@ -4229,11 +4262,13 @@ local function sakura(p, color)
         local tip = mid + V(math.cos(a + 0.4) * 2.6, rng:NextNumber(1, 2.6), math.sin(a + 0.4) * 2.6)
         limb(from, mid, 0.75, bark)
         limb(mid, tip, 0.4, bark)
-        for i = 1, (UIS.TouchEnabled and 14 or 24) do
-            local base = (i % 3 == 0) and mid or tip
-            local o = V(rng:NextNumber(-2.8, 2.8), rng:NextNumber(-1.2, 2.2), rng:NextNumber(-2.8, 2.8))
-            local d = rng:NextNumber(0.6, 1.5)
-            part(V(d, d * 0.7, d), CF(base + o), color:Lerp(Color3.new(1, 1, 1), rng:NextNumber(0, 0.5)), Enum.Material.Grass, BALL, 0.05)
+        for i = 1, (UIS.TouchEnabled and 18 or 34) do
+            local t = rng:NextNumber()
+            local anchor = (i % 3 == 0) and from:Lerp(mid, 0.4 + t * 0.6) or mid:Lerp(tip, t * 1.1)
+            local o = V(rng:NextNumber(-1.1, 1.1), rng:NextNumber(-0.6, 0.9), rng:NextNumber(-1.1, 1.1))
+            local d = rng:NextNumber(0.55, 1.1)
+            clump(CF(anchor + o) * ANG(rng:NextNumber(-1, 1), rng:NextNumber(0, 6), rng:NextNumber(-1, 1)), V(d, d * 0.45, d)).Color =
+                color:Lerp(Color3.new(1, 1, 1), rng:NextNumber(0, 0.55))
         end
     end
     glow(part(V(1, 1, 1), CF(p + V(0, 9, 0)), color, nil, nil, 1), color, 24, 2.2)
@@ -4515,7 +4550,7 @@ local function buildVillage(token)
         taken[#taken + 1] = {V(p.X, 0, p.Z), 1.5}
     end
     for _, deg in ipairs({0, 138}) do
-        local p = center + dirAt(deg) * shore(deg)
+        local p = center + dirAt(deg) * (shore(deg) + (deg == 0 and 9 or 0))
         taken[#taken + 1] = {V(p.X, 0, p.Z), 14}
     end
     local function floor(c, w, d, color)
@@ -4550,13 +4585,14 @@ local function buildVillage(token)
     end
 
     -- gerbang kayu berhias daun cemara, salju, dan lampu
-    local gp = center + dirAt(0) * (shore(0) - 4)
+    local gp = at(0, 9)
     local g = face(gp)
     local log = rgb(92, 58, 36)
     for _, x in ipairs({-11, 11}) do
         local q = g:PointToWorldSpace(V(x, 0, 0))
-        solid(pillar(q - V(0, 2, 0), 15, 1.3, log, Enum.Material.Wood))
-        part(V(2, 0.8, 2), CF(q + V(0, 0.6, 0)), rgb(110, 106, 104), Enum.Material.Slate)
+        local low = ground(q).Y - 1 -- tiang selalu tertanam di tanah
+        solid(pillar(V(q.X, low, q.Z), q.Y + 13 - low, 1.3, log, Enum.Material.Wood))
+        part(V(2, 0.8, 2), CF(q.X, low + 1.3, q.Z), rgb(110, 106, 104), Enum.Material.Slate)
         lamp(q + V(0, 14, 0), 22)
     end
     part(V(25, 1.1, 1.1), g * CF(0, 11.4, 0), log, Enum.Material.Wood)
@@ -4710,7 +4746,7 @@ local function buildVillage(token)
     end
 
     -- angin pada dahan (hanya pohon dekat kamera) dan lampu berkelip
-    local acc, clock, range = 0, 0, UIS.TouchEnabled and 45 or 90
+    local acc, clock, range = 0, 0, UIS.TouchEnabled and 0 or 55
     on(RunService.Heartbeat, function(dt)
         acc, clock = acc + dt, clock + dt
         if acc < 0.05 then return end
@@ -4762,7 +4798,7 @@ local function buildVillage(token)
     local mid = center + V(0, 4, 0)
     cinematic({
         {w(0, 45, 34), w(0, 20, 16), mid, mid},                              -- seluruh danau
-        {w(352, 12, 7), w(8, 12, 7), gp + V(0, 10, 0), gp + V(0, 10, 0)},    -- gerbang
+        {w(350, 32, 9), w(10, 32, 9), gp + V(0, 10, 0), gp + V(0, 10, 0)},    -- gerbang
         {w(40, 10, 14), w(70, 10, 12), mid, mid},                            -- tepi berpagar
         {w(214, 2, 8), w(246, 2, 9), f + V(0, 6, 0), f + V(0, 6, 0)},        -- air mancur & sakura
         {w(270, 6, 16), w(296, 4, 9), market.Position + V(0, 3, 0), market.Position + V(0, 3, 0)},
