@@ -4198,14 +4198,102 @@ local function assetPine(p, s)
     m.Parent = folder()
     return true
 end
-local function pine(p, s)
-    if assetPine(p, s) then return end
+-- RANTING MESH: ratusan jarum dalam satu MeshPart (butuh "Mesh / Image APIs" aktif di game)
+local frond -- nil = belum dicoba, false = tidak didukung
+local function needleFrond()
+    if frond ~= nil then return frond end
+    local ok, res = pcall(function()
+        local AS = game:GetService("AssetService")
+        local em = AS:CreateEditableMesh()
+        local low, high = V(1e9, 1e9, 1e9), V(-1e9, -1e9, -1e9)
+        local function vert(v)
+            low, high = low:Min(v), high:Max(v)
+            return em:AddVertex(v)
+        end
+        local function tri(a, b, c) -- dua sisi
+            em:AddTriangle(vert(a), vert(b), vert(c))
+            em:AddTriangle(vert(a), vert(c), vert(b))
+        end
+        local function twig(a, b, count, nlen)
+            local dir = (b - a).Unit
+            local side = dir:Cross(V(0, 1, 0)).Unit
+            local up = side:Cross(dir)
+            tri(a - side * 0.012, a + side * 0.012, b)
+            for i = 1, count do
+                local t = i / count
+                local q = a:Lerp(b, t)
+                for k = -1, 1 do
+                    local d = (side * k + dir * rng:NextNumber(0.5, 1.1) + up * (k == 0 and 0.7 or rng:NextNumber(-0.45, 0.45))).Unit
+                    local w = dir * 0.009
+                    tri(q - w, q + w, q + d * nlen * rng:NextNumber(0.75, 1.15) * (1 - 0.35 * t))
+                end
+            end
+        end
+        twig(V(0, 0, 0), V(0, 0, -1), 24, 0.13)
+        for i, z in ipairs({0.12, 0.3, 0.48, 0.66, 0.8}) do
+            local l = 0.5 - i * 0.07
+            for side = -1, 1, 2 do
+                twig(V(0, 0, -z), V(side * l * 0.75, -0.05, -z - l * 0.65), 14, 0.105)
+            end
+        end
+        local mp = AS:CreateMeshPartAsync(Content.fromObject(em), {CollisionFidelity = Enum.CollisionFidelity.Box})
+        mp.Anchored, mp.CanCollide, mp.CanQuery, mp.CanTouch, mp.CastShadow = true, false, false, false, false
+        mp.Material = Enum.Material.Grass
+        return {part = mp, mesh = em, size = high - low, mid = (high + low) / 2}
+    end)
+    frond = ok and res or false
+    if not frond then warn("[DiiUi HUB] mesh pohon HD tidak diizinkan game ini, pakai pohon cadangan: " .. tostring(res)) end
+    return frond
+end
+local function meshBough(c, l, wide, color)
+    local q = frond.part:Clone()
+    q.Size = V(frond.size.X * l * wide, frond.size.Y * l, frond.size.Z * l)
+    q.CFrame = c * CF(frond.mid.X * l * wide, frond.mid.Y * l, frond.mid.Z * l)
+    q.Color = color
+    q.Parent = folder()
+    return q
+end
+local function pine(p, s, wide, xmas)
+    wide = wide or 1
+    if not xmas and assetPine(p, s) then return end
+    local hd = needleFrond()
     local mobile = UIS.TouchEnabled
     local bark = rgb(62, 44, 32)
     for i = 0, 4 do
         local t = pillar(p + V(0, i * 3 * s - 0.6, 0), 3.2 * s, (1.6 - i * 0.29) * s, bark, Enum.Material.Wood)
         if i == 0 then solid(t) end
     end
+    if hd then
+        local tiers = mobile and 12 or 17
+        local perTier = mobile and 6 or 8
+        for tier = 0, tiers - 1 do
+            local f = tier / (tiers - 1)
+            local len = (6 - 4.8 * f) * s
+            local y = (2.4 + 12.6 * f) * s
+            for k = 0, perTier - 1 do
+                local jitter = xmas and 0.08 or 0.3
+                local yaw = k * math.pi * 2 / perTier + tier * 0.47 + rng:NextNumber(-jitter, jitter)
+                local l = len * rng:NextNumber(1 - jitter, 1 + jitter * 0.6)
+                local c = CF(p + V(0, y + rng:NextNumber(-jitter, jitter) * s, 0)) * ANG(0, yaw, 0)
+                    * ANG(-math.rad(rng:NextNumber(12, 24) - 34 * f), 0, rng:NextNumber(-0.25, 0.25))
+                local green = rgb(26, 62, 42):Lerp(rgb(84, 128, 72), rng:NextNumber(0, 0.35) + f * 0.35)
+                local list = {
+                    part(V(0.13 * s, 0.13 * s, l * 0.8), c * CF(0, 0, -l * 0.4), bark, Enum.Material.Wood),
+                    meshBough(c, l, wide, green),
+                    meshBough(c * CF(0, -0.18 * s, 0) * ANG(-0.16, 0, 0.5), l * 0.8, wide, green:Lerp(rgb(10, 30, 22), 0.4)),
+                }
+                if (tier + k) % 3 == 0 then
+                    list[#list + 1] = clump(c * CF(0, 0.09 * s, -l * rng:NextNumber(0.45, 0.7)), V(l * 0.16, 0.09 * s, l * 0.26))
+                end
+                local rel = {}
+                for i, q in ipairs(list) do rel[i] = c:ToObjectSpace(q.CFrame) end
+                S.Sway[#S.Sway + 1] = {pivot = c, parts = list, rel = rel, phase = p.X * 0.1 + tier * 0.5 + k}
+            end
+        end
+        for i = 0, 5 do
+            meshBough(CF(p + V(0, (14.2 + (i % 3) * 0.5) * s, 0)) * ANG(0, i * math.pi / 3, 0) * ANG(1.15, 0, 0), 1.8 * s, 1, rgb(62, 108, 66))
+        end
+    else
     local tiers = mobile and 9 or 13
     local perTier = mobile and 5 or 6
     local steps = mobile and 2 or 3
@@ -4215,7 +4303,7 @@ local function pine(p, s)
         local y = (2.6 + 12.2 * f) * s
         for k = 0, perTier - 1 do
             local yaw = k * math.pi * 2 / perTier + tier * 0.53 + rng:NextNumber(-0.2, 0.2)
-            local l = len * rng:NextNumber(0.85, 1.12)
+            local l = len * wide * rng:NextNumber(0.85, 1.12)
             local droop = math.rad(rng:NextNumber(14, 24) - 30 * f)
             local c = CF(p + V(0, y + rng:NextNumber(-0.3, 0.3) * s, 0)) * ANG(0, yaw, 0) * ANG(-droop, 0, 0)
             local green = rgb(24, 58, 40):Lerp(rgb(62, 104, 66), rng:NextNumber(0, 0.45) + f * 0.5)
@@ -4240,6 +4328,7 @@ local function pine(p, s)
     for i = 0, 5 do -- pucuk rapat
         leafTri(CF(p + V(0, (13.4 + (i % 3) * 0.6) * s, 0)) * ANG(0, i * math.pi / 3, 0) * ANG(math.rad(68), 0, 0), 0.8 * s, 2.4 * s, 0.1, rgb(54, 96, 62), Enum.Material.Grass)
     end
+    end
     for i = 1, 20 do
         local f = i / 21
         local a, r = i * 2.4, (4.6 - 3.6 * f) * s
@@ -4247,6 +4336,34 @@ local function pine(p, s)
             rgb(255, 208, 130), NEON, BALL)
     end
     glow(part(V(0.2, 0.2, 0.2), CF(p + V(0, 6 * s, 0)), bark, nil, nil, 1), rgb(255, 200, 130), 18, 1)
+end
+local function xmasTree(p)
+    local s = 1.6
+    pine(p, s, 1.05, true)
+    local mobile = UIS.TouchEnabled
+    local colors = {rgb(226, 176, 62), rgb(176, 28, 34), rgb(238, 238, 232)}
+    local n = mobile and 40 or 70
+    for i = 1, n do -- ornamen emas, merah, putih di ujung dahan
+        local f = i / (n + 1)
+        local a, r = i * 2.39996, (6 - 4.8 * f) * s * 0.86
+        local d = rng:NextNumber(0.55, 0.8)
+        local q = part(V(d, d, d), CF(p + V(math.cos(a) * r, (2 + 12.4 * f) * s, math.sin(a) * r)), colors[i % 3 + 1], Enum.Material.Metal, BALL)
+        q.Reflectance = 0.18
+        part(V(0.18, 0.16, 0.18), q.CFrame * CF(0, d / 2 + 0.05, 0), rgb(200, 160, 70), Enum.Material.Metal)
+    end
+    for i = 1, (mobile and 60 or 130) do -- lilitan lampu kecil
+        local f = i / (mobile and 61 or 131)
+        local a, r = f * math.pi * 14, (6.1 - 4.9 * f) * s * 0.92
+        local q = part(V(0.17, 0.17, 0.17), CF(p + V(math.cos(a) * r, (2.2 + 12.4 * f) * s, math.sin(a) * r)), rgb(255, 205, 125), NEON, BALL)
+        S.Twinkle[#S.Twinkle + 1] = q
+        if i % 26 == 0 then glow(q, rgb(255, 195, 115), 12, 1.2) end
+    end
+    local top = CF(p + V(0, 16.6 * s, 0))
+    for i = 0, 4 do -- bintang lima sudut
+        local arm = top * ANG(0, 0, i * math.pi * 2 / 5) * ANG(math.pi / 2, 0, 0)
+        for _, q in ipairs(leafTri(arm, 0.95, 2, 0.3, rgb(255, 210, 90), NEON)) do q.CastShadow = false end
+    end
+    glow(part(V(0.7, 0.7, 0.7), top, rgb(255, 220, 120), NEON, BALL), rgb(255, 210, 110), 40, 3)
 end
 local function limb(a, b, d, color) -- dahan dari titik a ke b
     part(V(d, d, (b - a).Magnitude + d * 0.4), CFrame.lookAt((a + b) / 2, b), color, Enum.Material.Wood)
@@ -4685,10 +4802,26 @@ local function buildVillage(token)
     end
 
     -- cemara, lampu jalan, boneka salju mengelilingi danau
-    for deg = 20, 340, 32 do
-        local t, low = spot(CF(at(deg, (deg % 64 == 20) and 14 or 46)), 4.5, 4.5, 0, 14, 2.5, 30)
-        if t then pine(V(t.X, low, t.Z), rng:NextNumber(0.85, 1.15)) end
+    -- pohon Natal besar sebagai pusat dekorasi dekat gerbang
+    local xt, xlow = spot(CF(at(326, 24)), 7, 7, 0, 24, 2.5, 60)
+    if xt then xmasTree(V(xt.X, xlow, xt.Z)) end
+
+    -- cemara berkelompok dengan jarak, tinggi, dan lebar acak
+    local planted, goal = 0, UIS.TouchEnabled and 8 or 13
+    for _ = 1, goal * 2 do
+        if planted >= goal or S.Token ~= token then break end
+        local deg, off = rng:NextInteger(0, 359), rng:NextNumber(12, 55)
+        for _ = 1, rng:NextInteger(1, 3) do
+            if planted >= goal then break end
+            local t, low = spot(CF(at(deg + rng:NextNumber(-9, 9), off + rng:NextNumber(-7, 9))), 4.5, 4.5, 0, 14, 2.5, 10)
+            if t then
+                pine(V(t.X, low, t.Z), rng:NextNumber(0.65, 1.3), rng:NextNumber(0.78, 1.18))
+                planted = planted + 1
+                task.wait()
+            end
+        end
     end
+    if S.Token ~= token then return end
     for _, deg in ipairs({18, 52, 105, 165, 195, 265, 320, 342}) do
         local t, low = spot(CF(at(deg, 9)), 1, 1, 0, 10, 1.5, 20)
         if t then
@@ -4806,6 +4939,7 @@ local function buildVillage(token)
         {w(120, 14, 12), w(156, 14, 10), dock.Position, dock.Position},
         {w(0, 16, 20), w(0, 70, 55), mid, mid},                              -- penutup
     })
+    info("Pohon", frond and "Mode MeshPart HD aktif" or "Mesh ditolak game: pakai pohon cadangan")
     info("DiiHub", hasLake and "Selamat Tahun Baru 2027!" or "Danau tidak ditemukan, dipasang di dekat spawn")
 end
 
