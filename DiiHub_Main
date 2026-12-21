@@ -25099,10 +25099,138 @@ local function glideDisc(show, hrp)
     end
 end
 
--- WALL CLIMB
-local WC = {On = false, Speed = 28, was = false}
+-- NEMPEL DINDING: sekali nempel terkunci; hanya lepas lewat tombol LEPAS / menu / sampai di lantai
+local WC = {On = false, Speed = 16, stuck = false, cool = 0}
 local rp = RaycastParams.new()
 rp.FilterType = Enum.RaycastFilterType.Exclude
+local GAP, UP = 1.25, Vector3.new(0, 1, 0)
+
+-- raycast ke permukaan padat saja (daun / benda tembus / pemain lain dilewati)
+local function cast(from, dir)
+    local skip = {}
+    for _, pl in ipairs(Players:GetPlayers()) do if pl.Character then skip[#skip + 1] = pl.Character end end
+    for _ = 1, 8 do
+        rp.FilterDescendantsInstances = skip
+        local hit = workspace:Raycast(from, dir, rp)
+        if not hit then return nil end
+        if hit.Instance == workspace.Terrain then
+            if hit.Material ~= Enum.Material.Water then return hit end
+            return nil
+        end
+        if hit.Instance.CanCollide then return hit end
+        skip[#skip + 1] = hit.Instance
+    end
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.DisplayOrder, gui.Enabled = "DiiUiStickGui", false, 60, false
+local release = Instance.new("TextButton")
+release.Size, release.Position = UDim2.fromOffset(120, 44), UDim2.new(0.5, -60, 0.72, 0)
+release.BackgroundColor3, release.TextColor3 = Color3.fromRGB(190, 60, 80), Color3.new(1, 1, 1)
+release.Font, release.TextSize, release.Text = Enum.Font.GothamBold, 16, "LEPAS"
+Instance.new("UICorner", release).CornerRadius = UDim.new(0, 12)
+release.Parent = gui
+gui.Parent = LP:WaitForChild("PlayerGui")
+
+local function unstick(push)
+    if not WC.stuck then return end
+    WC.stuck, WC.cool, gui.Enabled = false, os.clock() + 1, false
+    if WC.force then WC.force:Destroy() WC.force = nil end
+    if WC.att then WC.att:Destroy() WC.att = nil end
+    local hum, hrp = WC.hum, WC.hrp
+    if not (hum and hum.Parent and hrp and hrp.Parent) then return end
+    hum.PlatformStand, hum.AutoRotate = false, WC.autoRotate
+    if push then
+        local flat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+        flat = flat.Magnitude > 0.1 and flat.Unit or Vector3.new(0, 0, 1)
+        hrp.CFrame = CFrame.lookAt(hrp.Position - flat * 0.8, hrp.Position - flat * 0.8 + flat)
+        hrp.AssemblyLinearVelocity = -flat * 14 + UP * 18
+    end
+    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+release.MouseButton1Click:Connect(function() unstick(true) end)
+
+local function stick(hum, hrp, hit)
+    WC.stuck, WC.hum, WC.hrp = true, hum, hrp
+    WC.n = hit.Normal
+    WC.pos = hit.Position + hit.Normal * GAP
+    WC.autoRotate = hum.AutoRotate
+    hum.PlatformStand, hum.AutoRotate = true, false
+    local att = Instance.new("Attachment")
+    att.Parent = hrp
+    local force = Instance.new("VectorForce") -- melawan gravitasi supaya tidak merosot
+    force.Attachment0, force.RelativeTo, force.ApplyAtCenterOfMass = att, Enum.ActuatorRelativeTo.World, true
+    force.Force = UP * hrp.AssemblyMass * workspace.Gravity
+    force.Parent = hrp
+    WC.att, WC.force = att, force
+    gui.Enabled = true
+end
+
+local function onPlane(v, n) -- proyeksikan v ke permukaan dinding
+    local t = v - n * v:Dot(n)
+    return t.Magnitude > 0.05 and t.Unit or nil
+end
+
+RunService.Stepped:Connect(function(_, dt)
+    local _, hum, hrp = parts()
+    if not (hum and hrp) or hum.Health <= 0 then unstick(false) return end
+    if not WC.stuck then
+        if not WC.On or os.clock() < WC.cool or hum.SeatPart then return end
+        local dir = hum.MoveDirection
+        if dir.Magnitude < 0.1 then
+            if hum.FloorMaterial ~= Enum.Material.Air then return end
+            dir = hrp.CFrame.LookVector -- sedang di udara: tangkap dinding di depan
+        end
+        local hit = cast(hrp.Position, dir.Unit * 2.8)
+        if hit and math.abs(hit.Normal.Y) < 0.6 then stick(hum, hrp, hit) end
+        return
+    end
+    -- ganti karakter atau diteleport: lepas tanpa menarik balik
+    if hrp ~= WC.hrp or (hrp.Position - WC.pos).Magnitude > 14 or hum.SeatPart then unstick(false) return end
+
+    local n, pos = WC.n, WC.pos
+    local md, cam = hum.MoveDirection, workspace.CurrentCamera.CFrame
+    local look = Vector3.new(cam.LookVector.X, 0, cam.LookVector.Z)
+    look = look.Magnitude > 0.05 and look.Unit or Vector3.new(0, 0, -1)
+    local right = Vector3.new(-look.Z, 0, look.X)
+    local fwd, side = md:Dot(look), md:Dot(right) -- joystick maju = naik, mundur = turun
+    local up = onPlane(UP, n) or onPlane(look, n) or onPlane(right, n)
+    local across = onPlane(right, n) or up:Cross(n).Unit
+    local move = up * fwd + across * side
+
+    if move.Magnitude > 0.1 then
+        local t = move.Unit
+        local step = t * WC.Speed * math.min(move.Magnitude, 1) * math.min(dt, 0.05)
+        local hit = cast(pos, t * (GAP + 0.5)) -- sudut dalam: pindah ke dinding di depan
+        if hit then
+            n, pos = hit.Normal, hit.Position + hit.Normal * GAP
+        else
+            local q = pos + step
+            hit = cast(q, -n * (GAP + 2.5)) -- permukaan yang sama / melengkung
+                or cast(q - n * (GAP + 0.8), -t * 4) -- sudut luar: memutar ke sisi sebelah
+            if hit then
+                n, pos = hit.Normal, hit.Position + hit.Normal * GAP
+            end -- kalau tidak ada permukaan: diam di tempat, tidak jatuh
+        end
+        -- sampai di lantai (bawah atau puncak dinding): berdiri lagi
+        local floor = cast(pos, -UP * 3.2)
+        if n.Y > 0.75 or (fwd < -0.3 and floor and floor.Normal.Y > 0.75) then
+            hrp.CFrame = CFrame.new((floor and floor.Position or pos) + UP * 3.2) * hrp.CFrame.Rotation
+            unstick(false)
+            return
+        end
+    else
+        local hit = cast(pos, -n * (GAP + 2.5)) -- ikut kalau bendanya bergeser
+        if hit then n, pos = hit.Normal, hit.Position + hit.Normal * GAP end
+    end
+
+    WC.n, WC.pos = n, pos
+    local head = onPlane(UP, n) or onPlane(hrp.CFrame.UpVector, n) or onPlane(look, n)
+    hum.PlatformStand = true
+    hrp.CFrame = CFrame.lookAt(pos, pos - n, head or UP)
+    hrp.AssemblyLinearVelocity = Vector3.zero
+    hrp.AssemblyAngularVelocity = Vector3.zero
+end)
 
 RunService.Heartbeat:Connect(function()
     local ch, hum, hrp = parts()
@@ -25111,7 +25239,7 @@ RunService.Heartbeat:Connect(function()
 
     local airborne = hum.FloorMaterial == Enum.Material.Air
     local glided = false
-    if GL.On and airborne and (hum.Jump or UIS:IsKeyDown(Enum.KeyCode.Space)) then
+    if GL.On and not WC.stuck and airborne and (hum.Jump or UIS:IsKeyDown(Enum.KeyCode.Space)) then
         local v = hrp.AssemblyLinearVelocity
         if v.Y < -GL.Fall then
             local md = hum.MoveDirection
@@ -25122,24 +25250,6 @@ RunService.Heartbeat:Connect(function()
     end
     glideDisc(glided, hrp)
 
-    if WC.On and not glided then
-        local md = hum.MoveDirection
-        if md.Magnitude > 0.1 then
-            rp.FilterDescendantsInstances = {ch}
-            local hit = workspace:Raycast(hrp.Position, md.Unit * 2.8, rp)
-            if hit and math.abs(hit.Normal.Y) < 0.5 then
-                local n = hit.Normal
-                hrp.AssemblyLinearVelocity = Vector3.new(-n.X * 3, WC.Speed, -n.Z * 3)
-                WC.was = true
-                return
-            end
-        end
-        if WC.was then
-            WC.was = false
-            local md2 = hum.MoveDirection
-            hrp.AssemblyLinearVelocity = Vector3.new(md2.X * 18, 22, md2.Z * 18)
-        end
-    end
 end)
 
 Inv.v4Jump = function()
@@ -25160,10 +25270,10 @@ Inv.v4Glide = function()
 end
 Inv.v4Climb = function()
     clearContent()
-    label("🧗 WALL CLIMB (PANJAT DINDING)")
-    label("Jalan menghadap dinding / tebing, karakter otomatis memanjat naik. Sampai atas dapat dorongan melompat naik.")
-    toggleButton("🧗  Wall Climb", function() return WC.On end, function() WC.On = not WC.On WC.was = false end)
-    slider("Kecepatan panjat", 8, 80, WC.Speed, 2, function(v) WC.Speed = v end)
+    label("🧗 NEMPEL DINDING")
+    label("Jalan ke dinding / batang pohon sampai menempel. Terkunci, tidak merosot. Joystick: maju = naik, mundur = turun, kiri/kanan = geser. Tekan LEPAS untuk turun.")
+    toggleButton("🧗  Nempel Dinding", function() return WC.On end, function() WC.On = not WC.On if not WC.On then unstick(true) end end)
+    slider("Kecepatan merayap", 6, 50, WC.Speed, 2, function(v) WC.Speed = v end)
 end
 end)()
 
