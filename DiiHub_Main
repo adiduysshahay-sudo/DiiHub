@@ -4368,28 +4368,6 @@ end
 local function limb(a, b, d, color) -- dahan dari titik a ke b
     part(V(d, d, (b - a).Magnitude + d * 0.4), CFrame.lookAt((a + b) / 2, b), color, Enum.Material.Wood)
 end
-local function sakura(p, color)
-    local bark = rgb(84, 50, 42)
-    solid(pillar(p - V(0, 0.4, 0), 5, 1.9, bark, Enum.Material.Wood))
-    pillar(p + V(0, 4.4, 0), 4, 1.4, bark, Enum.Material.Wood)
-    for k = 0, 5 do
-        local a = k * math.pi / 3 + rng:NextNumber(-0.25, 0.25)
-        local from = p + V(0, 6.5 + (k % 3), 0)
-        local mid = from + V(math.cos(a) * 2.8, rng:NextNumber(2, 3), math.sin(a) * 2.8)
-        local tip = mid + V(math.cos(a + 0.4) * 2.6, rng:NextNumber(1, 2.6), math.sin(a + 0.4) * 2.6)
-        limb(from, mid, 0.75, bark)
-        limb(mid, tip, 0.4, bark)
-        for i = 1, (UIS.TouchEnabled and 18 or 34) do
-            local t = rng:NextNumber()
-            local anchor = (i % 3 == 0) and from:Lerp(mid, 0.4 + t * 0.6) or mid:Lerp(tip, t * 1.1)
-            local o = V(rng:NextNumber(-1.1, 1.1), rng:NextNumber(-0.6, 0.9), rng:NextNumber(-1.1, 1.1))
-            local d = rng:NextNumber(0.55, 1.1)
-            clump(CF(anchor + o) * ANG(rng:NextNumber(-1, 1), rng:NextNumber(0, 6), rng:NextNumber(-1, 1)), V(d, d * 0.45, d)).Color =
-                color:Lerp(Color3.new(1, 1, 1), rng:NextNumber(0, 0.55))
-        end
-    end
-    glow(part(V(1, 1, 1), CF(p + V(0, 9, 0)), color, nil, nil, 1), color, 24, 2.2)
-end
 local function stall(c)
     local wood = rgb(130, 78, 42)
     part(V(9, 3, 2.6), c * CF(0, 1.5, 0), wood, WOOD)
@@ -4556,10 +4534,146 @@ local function findLake(from, token)
     return V(from.X + pick[1] * STEP, pick[3], from.Z + pick[2] * STEP)
 end
 
+-- SAKURA: batang meliuk, cabang bertingkat, bunga lima kelopak
+local bloom -- mesh gerombol bunga (nil = belum dicoba, false = tidak didukung)
+local function bloomMesh()
+    if bloom ~= nil then return bloom end
+    local ok, res = pcall(function()
+        local AS = game:GetService("AssetService")
+        local em = AS:CreateEditableMesh()
+        local low, high = V(1e9, 1e9, 1e9), V(-1e9, -1e9, -1e9)
+        local function vert(v)
+            low, high = low:Min(v), high:Max(v)
+            return em:AddVertex(v)
+        end
+        local function tri(a, b, c)
+            em:AddTriangle(vert(a), vert(b), vert(c))
+            em:AddTriangle(vert(a), vert(c), vert(b))
+        end
+        for _ = 1, 30 do
+            local dir = rng:NextUnitVector()
+            local cf = CFrame.lookAt(dir * V(0.5, 0.36, 0.5).Magnitude * rng:NextNumber(0.35, 0.75), dir * 2)
+            local r = rng:NextNumber(0.13, 0.19)
+            for k = 0, 4 do -- kelopak dengan lekukan di ujung
+                local m = cf * ANG(0, 0, k * math.pi * 2 / 5)
+                local function at(x, y, z) return m:PointToWorldSpace(V(x * r, y * r, z * r)) end
+                local c, a, b, n, d, e = at(0, 0, 0), at(-0.5, 0.45, -0.12), at(-0.3, 1, -0.3), at(0, 0.82, -0.24), at(0.3, 1, -0.3), at(0.5, 0.45, -0.12)
+                tri(c, a, b) tri(c, b, n) tri(c, n, d) tri(c, d, e)
+            end
+        end
+        local mp = AS:CreateMeshPartAsync(Content.fromObject(em), {CollisionFidelity = Enum.CollisionFidelity.Box})
+        mp.Anchored, mp.CanCollide, mp.CanQuery, mp.CanTouch, mp.CastShadow = true, false, false, false, false
+        mp.Material = Enum.Material.Fabric
+        return {part = mp, mesh = em, size = high - low}
+    end)
+    bloom = ok and res or false
+    return bloom
+end
+local PINKS = {Color3.fromRGB(255, 183, 206), Color3.fromRGB(255, 205, 220), Color3.fromRGB(250, 160, 190), Color3.fromRGB(255, 236, 240)}
+local function petal(cf, size, color)
+    local q = part(size, cf, color, Enum.Material.SmoothPlastic)
+    Instance.new("SpecialMesh", q).MeshType = Enum.MeshType.Sphere
+    return q
+end
+local function flower(list, cf, r, color) -- 5 kelopak + benang sari
+    for k = 0, 4 do
+        list[#list + 1] = petal(cf * ANG(0, 0, k * math.pi * 2 / 5) * CF(0, r * 0.52, 0) * ANG(0.35, 0, 0), V(r * 0.72, r, r * 0.16), color)
+    end
+    list[#list + 1] = petal(cf * CF(0, 0, -r * 0.12), V(r * 0.34, r * 0.34, r * 0.2), rgb(226, 120, 130))
+end
+local function branch(a, b, d0, d1, bend) -- dahan melengkung dan meruncing
+    local mid = (a + b) / 2 + bend
+    local prev, pts = a, {}
+    for i = 1, 4 do
+        local t = i / 4
+        local q = a:Lerp(mid, t):Lerp(mid:Lerp(b, t), t)
+        local d = d0 + (d1 - d0) * t
+        local len = (q - prev).Magnitude
+        local seg = part(V(len + d * 0.45, d, d), CFrame.lookAt((q + prev) / 2, q) * ANG(0, math.pi / 2, 0), rgb(74, 50, 46):Lerp(rgb(98, 70, 62), (i % 2) * 0.5), Enum.Material.Wood, CYL)
+        seg.CastShadow = d > 0.5
+        pts[i], prev = q, q
+    end
+    return pts
+end
+local function sakura(p, _, size, shape)
+    local r = Random.new(math.floor(p.X * 7 + p.Z * 13))
+    local mobile = UIS.TouchEnabled
+    size = size or r:NextNumber(0.85, 1.15)
+    shape = shape or r:NextInteger(1, 3) -- 1 = lebar, 2 = tinggi, 3 = menjuntai
+    local spread = ({1.25, 0.9, 1.15})[shape]
+    local rise = ({0.85, 1.3, 0.9})[shape]
+    local hd = bloomMesh()
+    local detail = {}
+    local function jitter(n) return V(r:NextNumber(-n, n), r:NextNumber(-n, n), r:NextNumber(-n, n)) end
+    for k = 0, 5 do -- akar
+        local a = k * 1.05 + r:NextNumber(-0.3, 0.3)
+        branch(p + V(0, 1.4 * size, 0), p + V(math.cos(a) * 2.6, -0.5, math.sin(a) * 2.6) * size, 0.9 * size, 0.25 * size, V(0, 0.5, 0))
+    end
+    local fork = p + V(r:NextNumber(-0.8, 0.8), 5.5 * size, r:NextNumber(-0.8, 0.8))
+    branch(p - V(0, 0.4, 0), fork, 2 * size, 1.35 * size, jitter(0.7))
+    solid(part(V(1.6, 6, 1.6) * size, CF(p + V(0, 3 * size, 0)), Color3.new(), nil, nil, 1)).CastShadow = false
+
+    local function blossom(pos)
+        local color = PINKS[r:NextInteger(1, #PINKS)]
+        local c = CF(pos)
+        local list = {}
+        if hd then
+            local q = hd.part:Clone()
+            q.Size = hd.size * r:NextNumber(1.7, 2.7) * size
+            q.CFrame = c * ANG(r:NextNumber(-0.6, 0.6), r:NextNumber(0, 6.3), r:NextNumber(-0.6, 0.6))
+            q.Color = color
+            q.Parent = folder()
+            list[1] = q
+        else
+            for _ = 1, (mobile and 1 or 2) do
+                local o = jitter(0.75)
+                flower(list, CFrame.lookAt(pos + o, pos + o * 2 + V(0, 0.4, 0)), r:NextNumber(0.5, 0.7) * size, color)
+            end
+        end
+        local rel = {}
+        for i, q in ipairs(list) do
+            rel[i] = c:ToObjectSpace(q.CFrame)
+            if r:NextNumber() < 0.4 then detail[#detail + 1] = q end
+        end
+        S.Sway[#S.Sway + 1] = {pivot = c, parts = list, rel = rel, phase = pos.X * 0.3 + pos.Z * 0.2}
+    end
+
+    local limbs = 5 + r:NextInteger(0, 1)
+    for k = 1, limbs do
+        local a = k / limbs * math.pi * 2 + r:NextNumber(-0.45, 0.45)
+        local reach = r:NextNumber(4, 6.5) * spread * size
+        local tip = fork + V(math.cos(a) * reach, r:NextNumber(2.5, 6) * rise * size, math.sin(a) * reach)
+        local pts = branch(fork, tip, 1 * size, 0.35 * size, jitter(1.2) + V(0, 1.4, 0))
+        for i = 2, 4 do
+            local from = pts[i]
+            local b = a + r:NextNumber(-1.3, 1.3)
+            local droop = (shape == 3) and r:NextNumber(-3.2, -0.5) or r:NextNumber(-0.3, 2.2)
+            local twig = branch(from, from + V(math.cos(b) * r:NextNumber(1.8, 3.4), droop, math.sin(b) * r:NextNumber(1.8, 3.4)) * size,
+                0.3 * size, 0.1 * size, jitter(0.6))
+            for j = 2, 4, (mobile and 2 or 1) do blossom(twig[j] + jitter(0.35)) end
+        end
+        blossom(tip + jitter(0.4))
+    end
+    blossom(fork + V(0, 5 * rise * size, 0))
+
+    for _ = 1, (mobile and 14 or 36) do -- kelopak gugur di tanah
+        local a, d = r:NextNumber(0, 6.3), math.sqrt(r:NextNumber()) * 8 * spread
+        local x, z = p.X + math.cos(a) * d, p.Z + math.sin(a) * d
+        local h = terrainHit(x, z, p.Y + 15)
+        if h and h.Material ~= Enum.Material.Water then
+            petal(CF(h.Position + V(0, 0.12, 0)) * ANG(0, r:NextNumber(0, 6.3), 0), V(0.34, 0.05, 0.46), PINKS[r:NextInteger(1, #PINKS)])
+        end
+    end
+    local light = part(V(0.2, 0.2, 0.2), CF(fork + V(0, 2, 0)), PINKS[1], nil, nil, 1)
+    glow(light, rgb(255, 170, 200), 24, 1.7)
+    S.Sakura[#S.Sakura + 1] = fork + V(0, 4 * rise * size, 0)
+    S.LOD[#S.LOD + 1] = {pos = p, parts = detail}
+end
 local function buildVillage(token)
     local sp = spawnPoint()
     local center = FIXED_CENTER or findLake(sp, token)
     if S.Token ~= token then return end
+    local layout = Random.new(2027)
     local hasLake = center ~= nil and isWater(center.X, center.Z, center.Y)
     if not center then
         local h = terrainHit(sp.X, sp.Z - 60, sp.Y + 20)
@@ -4810,12 +4924,12 @@ local function buildVillage(token)
     local planted, goal = 0, UIS.TouchEnabled and 8 or 13
     for _ = 1, goal * 2 do
         if planted >= goal or S.Token ~= token then break end
-        local deg, off = rng:NextInteger(0, 359), rng:NextNumber(12, 55)
-        for _ = 1, rng:NextInteger(1, 3) do
+        local deg, off = layout:NextInteger(0, 359), layout:NextNumber(12, 55)
+        for _ = 1, layout:NextInteger(1, 3) do
             if planted >= goal then break end
-            local t, low = spot(CF(at(deg + rng:NextNumber(-9, 9), off + rng:NextNumber(-7, 9))), 4.5, 4.5, 0, 14, 2.5, 10)
+            local t, low = spot(CF(at(deg + layout:NextNumber(-9, 9), off + layout:NextNumber(-7, 9))), 4.5, 4.5, 0, 14, 2.5, 10)
             if t then
-                pine(V(t.X, low, t.Z), rng:NextNumber(0.65, 1.3), rng:NextNumber(0.78, 1.18))
+                pine(V(t.X, low, t.Z), layout:NextNumber(0.65, 1.3), layout:NextNumber(0.78, 1.18))
                 planted = planted + 1
                 task.wait()
             end
@@ -4837,25 +4951,105 @@ local function buildVillage(token)
     end
     -- batu bersalju, semak, dan gundukan salju di sekitar jalan
     for i = 1, (UIS.TouchEnabled and 24 or 48) do
-        local t, low = spot(CF(at(rng:NextInteger(0, 359), rng:NextNumber(4, 42))), 1.6, 1.6, 0, 3, 1.5, 10)
+        local t, low = spot(CF(at(layout:NextInteger(0, 359), layout:NextNumber(4, 42))), 1.6, 1.6, 0, 3, 1.5, 10)
         if S.Token ~= token then return end
         if t then
             local q = V(t.X, low, t.Z)
             if i % 3 == 0 then
-                local w = rng:NextNumber(1.4, 3)
-                local rock = part(V(w, w * 0.65, w * 0.8), CF(q + V(0, w * 0.2, 0)) * ANG(0, rng:NextNumber(0, 6), 0), rgb(94, 98, 108), Enum.Material.Slate)
+                local w = layout:NextNumber(1.4, 3)
+                local rock = part(V(w, w * 0.65, w * 0.8), CF(q + V(0, w * 0.2, 0)) * ANG(0, layout:NextNumber(0, 6), 0), rgb(94, 98, 108), Enum.Material.Slate)
                 Instance.new("SpecialMesh", rock).MeshType = Enum.MeshType.Sphere
                 clump(CF(q + V(0, w * 0.48, 0)), V(w * 0.75, w * 0.25, w * 0.6))
             elseif i % 3 == 1 then
                 for k = 0, 13 do
-                    leafTri(CF(q + V(0, 0.3, 0)) * ANG(0, k * 0.9, 0) * ANG(rng:NextNumber(0.3, 1.2), 0, 0), 0.6, rng:NextNumber(1.3, 2.4), 0.1,
+                    leafTri(CF(q + V(0, 0.3, 0)) * ANG(0, k * 0.9, 0) * ANG(layout:NextNumber(0.3, 1.2), 0, 0), 0.6, layout:NextNumber(1.3, 2.4), 0.1,
                         rgb(40, 82, 58), Enum.Material.Grass)
                 end
                 clump(CF(q + V(0, 1.35, 0)), V(1.3, 0.4, 1.3))
             else
-                clump(CF(q + V(0, 0.15, 0)) * ANG(0, rng:NextNumber(0, 6), 0), V(rng:NextNumber(3, 5), 0.9, rng:NextNumber(2, 3.5)))
+                clump(CF(q + V(0, 0.15, 0)) * ANG(0, layout:NextNumber(0, 6), 0), V(layout:NextNumber(3, 5), 0.9, layout:NextNumber(2, 3.5)))
             end
         end
+    end
+
+    -- sakura tambahan di tepi danau, jalan setapak, dan taman
+    for i, o in ipairs({{30, 20}, {62, 24}, {118, 18}, {160, 28}, {210, 52}, {282, 46}, {352, 36}}) do
+        local t = spot(CF(at(o[1], o[2])), 5, 5, 0, 12, 2.5, 30)
+        if S.Token ~= token then return end
+        if t then sakura(t.Position - V(0, 0.6, 0), nil, 0.75 + (i % 3) * 0.2, (i % 3) + 1) end
+    end
+
+    if hasLake then
+        local floats = {}
+        for i = 1, (UIS.TouchEnabled and 8 or 16) do -- lentera teratai mengapung
+            local deg = layout:NextInteger(20, 340)
+            local q = center + dirAt(deg) * (shore(deg) * layout:NextNumber(0.3, 0.8))
+            if isWater(q.X, q.Z, center.Y) then
+                local list = {petal(CF(q + V(0, 0.55, 0)), V(0.55, 0.8, 0.55), rgb(255, 196, 110))}
+                list[1].Material = NEON
+                for k = 0, 7 do
+                    list[#list + 1] = petal(CF(q + V(0, 0.25, 0)) * ANG(0, k * math.pi / 4, 0) * CF(0, 0, -0.55) * ANG(0.55, 0, 0), V(0.6, 0.12, 1.1), PINKS[k % 3 + 1])
+                end
+                glow(list[1], rgb(255, 180, 120), 12, 1.4)
+                local base = {}
+                for k, v in ipairs(list) do base[k] = v.CFrame end
+                floats[#floats + 1] = {list = list, base = base, phase = i}
+            end
+        end
+        for _ = 1, (UIS.TouchEnabled and 50 or 140) do -- kelopak di permukaan air dekat tepi
+            local deg = layout:NextInteger(0, 359)
+            local q = center + dirAt(deg) * (shore(deg) - layout:NextNumber(1, 9))
+            if isWater(q.X, q.Z, center.Y) then
+                petal(CF(q + V(0, 0.12, 0)) * ANG(0, layout:NextNumber(0, 6.3), 0), V(0.36, 0.05, 0.5), PINKS[layout:NextInteger(1, 4)])
+            end
+        end
+        local t = 0
+        on(RunService.Heartbeat, function(dt)
+            t = t + dt
+            for _, f in ipairs(floats) do
+                local bob = V(math.sin(t * 0.3 + f.phase) * 0.6, math.sin(t * 1.6 + f.phase) * 0.08, 0)
+                for k, v in ipairs(f.list) do v.CFrame = f.base[k] + bob end
+            end
+        end)
+    end
+
+    -- kelopak berjatuhan terbawa angin (jumlahnya dibatasi) + penghematan untuk pohon jauh
+    if #S.Sakura > 0 then
+        local falling = {}
+        for i = 1, (UIS.TouchEnabled and 24 or 60) do
+            falling[i] = {q = petal(CF(center + V(0, -50, 0)), V(0.3, 0.05, 0.42), PINKS[i % 4 + 1]), life = math.random() * 7, pos = center + V(0, -50, 0)}
+        end
+        local near, check, clock = {}, 0, 0
+        on(RunService.Heartbeat, function(dt)
+            clock, check = clock + dt, check - dt
+            if check <= 0 then
+                check, near = 0.6, {}
+                local eye = workspace.CurrentCamera.CFrame.Position
+                for _, v in ipairs(S.Sakura) do
+                    if (v - eye).Magnitude < 90 then near[#near + 1] = v end
+                end
+                for _, tree in ipairs(S.LOD) do
+                    local far = (tree.pos - eye).Magnitude > (UIS.TouchEnabled and 80 or 140)
+                    if far ~= tree.far then
+                        tree.far = far
+                        for _, v in ipairs(tree.parts) do v.Transparency = far and 1 or 0 end
+                    end
+                end
+            end
+            local parts, cfs = {}, {}
+            for i, f in ipairs(falling) do
+                f.life = f.life - dt
+                if f.life <= 0 and #near > 0 then
+                    f.life = 5 + math.random() * 4
+                    f.pos = near[math.random(#near)] + V(math.random() * 10 - 5, math.random() * 3 - 1, math.random() * 10 - 5)
+                end
+                local gust = 1.1 + math.sin(clock * 0.6) * 0.9
+                f.pos = f.pos + V(gust + math.sin(clock * 2 + i) * 0.8, -1.5, math.cos(clock * 1.7 + i) * 0.8) * dt
+                parts[i] = f.q
+                cfs[i] = CF(f.pos) * ANG(clock * 1.8 + i, clock + i, math.sin(clock * 2.5 + i))
+            end
+            workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+        end)
     end
 
     -- kabut tipis di atas danau dan kunang-kunang di tepian
@@ -4944,7 +5138,7 @@ local function buildVillage(token)
 end
 
 GraphicsPresets.TahunBaru = function()
-    S.Sway, S.Twinkle = {}, {}
+    S.Sway, S.Twinkle, S.Sakura, S.LOD = {}, {}, {}, {}
     local terrain = workspace.Terrain
     for k, v in pairs({WaterColor = rgb(16, 46, 70), WaterReflectance = 1, WaterTransparency = 0.6, WaterWaveSize = 0.13, WaterWaveSpeed = 9}) do
         pcall(function()
