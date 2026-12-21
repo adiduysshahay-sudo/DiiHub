@@ -4264,8 +4264,8 @@ local function pine(p, s, wide, xmas)
         if i == 0 then solid(t) end
     end
     if hd then
-        local tiers = mobile and 12 or 17
-        local perTier = mobile and 6 or 8
+        local tiers = mobile and 14 or 21
+        local perTier = mobile and 7 or 9
         for tier = 0, tiers - 1 do
             local f = tier / (tiers - 1)
             local len = (6 - 4.8 * f) * s
@@ -4280,6 +4280,7 @@ local function pine(p, s, wide, xmas)
                 local list = {
                     part(V(0.13 * s, 0.13 * s, l * 0.8), c * CF(0, 0, -l * 0.4), bark, Enum.Material.Wood),
                     meshBough(c, l, wide, green),
+                    meshBough(c * CF(0, 0.12 * s, 0) * ANG(0.1, 0, -0.55), l * 0.7, wide, green),
                     meshBough(c * CF(0, -0.18 * s, 0) * ANG(-0.16, 0, 0.5), l * 0.8, wide, green:Lerp(rgb(10, 30, 22), 0.4)),
                 }
                 if (tier + k) % 3 == 0 then
@@ -4294,8 +4295,8 @@ local function pine(p, s, wide, xmas)
             meshBough(CF(p + V(0, (14.2 + (i % 3) * 0.5) * s, 0)) * ANG(0, i * math.pi / 3, 0) * ANG(1.15, 0, 0), 1.8 * s, 1, rgb(62, 108, 66))
         end
     else
-    local tiers = mobile and 9 or 13
-    local perTier = mobile and 5 or 6
+    local tiers = mobile and 11 or 17
+    local perTier = mobile and 6 or 7
     local steps = mobile and 2 or 3
     for tier = 0, tiers - 1 do
         local f = tier / (tiers - 1)
@@ -4315,6 +4316,9 @@ local function pine(p, s, wide, xmas)
                     spray(list, c * CF(0, -0.04 * i, -l * (0.12 + 0.62 * d)) * ANG(0, side * 0.82, side * rng:NextNumber(0.15, 0.55)),
                         n * 0.55, n, green:Lerp(rgb(12, 34, 26), 0.35 * (1 - d)))
                 end
+            end
+            for side = -1, 1, 2 do -- daun pengisi supaya lebat
+                spray(list, c * CF(0, 0.1, -l * 0.25) * ANG(0.12, side * 0.4, side * 0.9), l * 0.3, l * 0.6, green)
             end
             spray(list, c * CF(0, 0.05, -l * 0.68) * ANG(0, 0, rng:NextNumber(-0.3, 0.3)), l * 0.24, l * 0.42, green)
             if (tier + k) % 3 == 0 then
@@ -5179,6 +5183,403 @@ GraphicsPresets.TahunBaru = function()
     task.spawn(function()
         local ok, err = pcall(buildVillage, token)
         if not ok then warn("[DiiUi HUB] tahun baru: " .. tostring(err)) end
+    end)
+end
+
+---------------- BALI KUNO (pura, meru, candi bentar, bale, penjor, kamboja, kelapa) ----------------
+local BALI_MUSIC_ID = 0 -- isi ID audio gamelan milik/izin game (0 = tanpa musik)
+local function buildBali(token)
+    local layout = Random.new(1930)
+    local sp = spawnPoint()
+    local center = findLake(sp, token)
+    if S.Token ~= token then return end
+    local hasLake = center ~= nil and isWater(center.X, center.Z, center.Y)
+    if not center then
+        local h = terrainHit(sp.X, sp.Z - 60, sp.Y + 20)
+        center = V(sp.X, h and h.Position.Y or sp.Y - 3, sp.Z - 60)
+    end
+    local front = V(sp.X - center.X, 0, sp.Z - center.Z)
+    front = front.Magnitude > 1 and front.Unit or V(0, 0, 1)
+    local base = CFrame.lookAt(center, center - front)
+    local function dirAt(deg) return base:VectorToWorldSpace(V(math.sin(math.rad(deg)), 0, math.cos(math.rad(deg)))) end
+    local shores = {}
+    local function shore(deg)
+        deg = deg % 360
+        if not shores[deg] then
+            local d, r = dirAt(deg), 30
+            if hasLake then
+                r = 4
+                while r < 220 and isWater(center.X + d.X * r, center.Z + d.Z * r, center.Y) do r = r + 3 end
+            end
+            shores[deg] = r
+        end
+        return shores[deg]
+    end
+
+    local BRICK, STONE, MOSS = rgb(156, 74, 50), rgb(132, 126, 114), rgb(78, 104, 52)
+    local DARK, TEAK, GOLD = rgb(36, 30, 28), rgb(98, 58, 34), rgb(214, 168, 62)
+    local function box(cf, size, color, mat) local q = part(size, cf, color, mat) q.CastShadow = true return q end
+    local function brick(cf, size) return solid(box(cf, size, BRICK, Enum.Material.Brick)) end
+    local function stone(cf, size) return solid(box(cf, size, STONE:Lerp(rgb(104, 100, 90), rng:NextNumber()), Enum.Material.Slate)) end
+    local function moss(cf, size) clump(cf, size).Color = MOSS end
+
+    -- penempatan: datar, bukan air, tidak menabrak map atau bangunan lain
+    local taken, tries = {}, 0
+    local function ignore()
+        local t = {folder()}
+        for _, pl in ipairs(Players:GetPlayers()) do if pl.Character then t[#t + 1] = pl.Character end end
+        return t
+    end
+    local function ground(pos)
+        local skip, rp = ignore(), RaycastParams.new()
+        rp.FilterType, rp.IgnoreWater = Enum.RaycastFilterType.Exclude, false
+        for _ = 1, 8 do
+            rp.FilterDescendantsInstances = skip
+            local h = workspace:Raycast(V(pos.X, center.Y + 120, pos.Z), V(0, -600, 0), rp)
+            if not h then return nil end
+            if h.Instance == workspace.Terrain or (h.Instance.CanCollide and h.Instance.Transparency < 0.95) then return h end
+            skip[#skip + 1] = h.Instance
+        end
+    end
+    local function spot(deg, off, half, height, search)
+        local p0 = center + dirAt(deg) * (shore(deg) + off)
+        for r = 0, search, 5 do
+            local n = r == 0 and 1 or math.ceil(r * 1.2)
+            for k = 0, n - 1 do
+                local a = k / n * math.pi * 2
+                local p = p0 + V(math.cos(a) * r, 0, math.sin(a) * r)
+                tries = tries + 1
+                if tries % 40 == 0 then task.wait() end
+                if S.Token ~= token then return nil end
+                local free = true
+                for _, t in ipairs(taken) do
+                    if (V(p.X, 0, p.Z) - t[1]).Magnitude < half + t[2] then free = false break end
+                end
+                local low, high = math.huge, -math.huge
+                local steps = math.max(1, math.ceil(half / 3))
+                for i = -steps, steps do
+                    if not free then break end
+                    for j = -steps, steps do
+                        local h = ground(p + V(i / steps * half, 0, j / steps * half))
+                        if not h or h.Material == Enum.Material.Water or h.Normal.Y < 0.85 then free = false break end
+                        low, high = math.min(low, h.Position.Y), math.max(high, h.Position.Y)
+                        if high - low > 2 then free = false break end
+                    end
+                end
+                local rot = CFrame.lookAt(V(p.X, 0, p.Z), V(center.X, 0, center.Z))
+                if free then
+                    local op = OverlapParams.new()
+                    op.FilterType, op.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, ignore()
+                    for _, o in ipairs(workspace:GetPartBoundsInBox(CF(p.X, high + 0.8 + height / 2, p.Z) * rot.Rotation, V(half * 2, height, half * 2), op)) do
+                        if o ~= workspace.Terrain and o.Transparency < 0.95 then free = false break end
+                    end
+                end
+                if free then
+                    taken[#taken + 1] = {V(p.X, 0, p.Z), half}
+                    return CF(p.X, high, p.Z) * rot.Rotation, low
+                end
+            end
+        end
+    end
+    for deg = 0, 354, 6 do
+        local p = center + dirAt(deg) * shore(deg)
+        taken[#taken + 1] = {V(p.X, 0, p.Z), 1.5}
+    end
+
+    local function hipRoof(cf, w, h, color) -- atap limas ijuk
+        for i = 0, 3 do
+            local q = Instance.new("CornerWedgePart")
+            q.Anchored, q.CanCollide, q.CanQuery, q.CanTouch, q.CastShadow = true, false, false, false, true
+            q.Size, q.Color, q.Material = V(w / 2, h, w / 2), color, Enum.Material.Grass
+            q.CFrame = cf * ANG(0, i * math.pi / 2, 0) * CF(-w / 4, h / 2, w / 4)
+            q.Parent = folder()
+        end
+        box(cf * CF(0, -0.15, 0), V(w + 0.3, 0.45, w + 0.3), color:Lerp(rgb(92, 72, 48), 0.4), Enum.Material.WoodPlanks)
+    end
+    local function obor(pos)
+        solid(pillar(pos, 4, 0.35, rgb(128, 96, 48), Enum.Material.Wood))
+        local bowl = part(V(0.7, 0.5, 0.7), CF(pos + V(0, 4.2, 0)), DARK, Enum.Material.Metal)
+        local e = Instance.new("ParticleEmitter")
+        e.Texture, e.Rate, e.Lifetime, e.Speed = SMOKE_TEX, 18, NumberRange.new(0.4, 0.8), NumberRange.new(1.5, 2.8)
+        e.Size, e.Transparency = ns({0, 0.7}, {1, 0.1}), ns({0, 0.1}, {1, 1})
+        e.Color = ColorSequence.new(rgb(255, 196, 80), rgb(226, 72, 20))
+        e.LightEmission, e.LightInfluence, e.EmissionDirection = 1, 0, Enum.NormalId.Top
+        e.Parent = bowl
+        glow(bowl, rgb(255, 150, 60), 22, 2)
+    end
+    local function candiBentar(cf, s)
+        for side = -1, 1, 2 do
+            -- setiap tingkat rata di sisi dalam (celah), bertingkat ke sisi luar
+            local y = 0
+            local tiers = {{7, 2, STONE}, {6, 4, BRICK}, {6.6, 0.8, STONE}, {4.8, 3, BRICK}, {5.4, 0.7, STONE}, {3.5, 2.6, BRICK}, {4, 0.6, STONE}, {2.3, 2.2, BRICK}, {2.7, 0.5, STONE}, {1.3, 1.8, STONE}}
+            for i, t in ipairs(tiers) do
+                local w, h = t[1] * s, t[2] * s
+                local c = cf * CF(side * (3.5 * s + w / 2), y + h / 2, 0)
+                if t[3] == BRICK then
+                    brick(c, V(w, h, 3.2 * s))
+                    stone(c * CF(0, 0, -1.65 * s), V(w * 0.45, h * 0.55, 0.3))
+                    box(c * CF(0, 0, -1.85 * s) * ANG(0, 0, math.pi / 4), V(h * 0.25, h * 0.25, 0.2), GOLD, Enum.Material.Metal)
+                else
+                    stone(c, V(w, h, 3.8 * s))
+                    for _, z in ipairs({-1.9, 1.9}) do
+                        wedge(V(0.5, 1.2 * s, 0.9 * s), c * CF(side * (w / 2 - 0.2), h / 2 + 0.6 * s, z * s) * ANG(0, -side * math.pi / 2, 0), STONE, Enum.Material.Slate)
+                    end
+                    if i % 4 == 1 then moss(c * CF(side * w * 0.2, h / 2, -1.7 * s), V(w * 0.4, 0.25, 0.6)) end
+                end
+                y = y + h
+            end
+        end
+    end
+    local function meru(cf, levels)
+        stone(cf * CF(0, 1, 0), V(10, 2, 10))
+        stone(cf * CF(0, 2.6, 0), V(8.4, 1.2, 8.4))
+        brick(cf * CF(0, 4.4, 0), V(6, 2.4, 6))
+        stone(cf * CF(0, 5.9, 0), V(7, 0.6, 7))
+        for _, x in ipairs({-2.2, 2.2}) do
+            for _, z in ipairs({-2.2, 2.2}) do box(cf * CF(x, 8.2, z), V(0.55, 4, 0.55), TEAK, WOOD) end
+        end
+        box(cf * CF(0, 8, 0), V(3.2, 3.6, 3.2), TEAK, WOOD)
+        box(cf * CF(0, 8, -1.65), V(1.4, 2.8, 0.15), GOLD, Enum.Material.Metal)
+        local y = 10.4
+        for i = 0, levels - 1 do
+            local w = 10.5 - i * (6.5 / levels)
+            hipRoof(cf * CF(0, y, 0), w, 1.7, DARK)
+            box(cf * CF(0, y + 1.5, 0), V(w * 0.32, 1.1, w * 0.32), TEAK, WOOD)
+            y = y + 1.95
+        end
+        pillar(cf:PointToWorldSpace(V(0, y - 0.3, 0)), 1.6, 0.5, GOLD, Enum.Material.Metal)
+    end
+    local function padmasana(cf)
+        local y = 0
+        for i, t in ipairs({{6, 1.4}, {4.8, 1.2}, {3.6, 3}, {4.4, 0.7}, {2.8, 2.4}, {3.8, 0.6}}) do
+            stone(cf * CF(0, y + t[2] / 2, 0), V(t[1], t[2], t[1]))
+            y = y + t[2]
+        end
+        for _, x in ipairs({-1.6, 1.6}) do stone(cf * CF(x, y + 0.8, 0.2), V(0.6, 1.6, 2.2)) end
+        stone(cf * CF(0, y + 1.6, 1.4), V(3.6, 3.2, 0.6))
+        box(cf * CF(0, y + 2, 1.05), V(1.6, 1.6, 0.15), GOLD, Enum.Material.Metal)
+    end
+    local function bale(cf, w, d)
+        brick(cf * CF(0, 0.9, 0), V(w + 2, 1.8, d + 2))
+        stone(cf * CF(0, 1.95, 0), V(w + 2.6, 0.35, d + 2.6))
+        for _, x in ipairs({-w / 2, 0, w / 2}) do
+            for _, z in ipairs({-d / 2, d / 2}) do
+                stone(cf * CF(x, 2.5, z), V(0.9, 0.8, 0.9))
+                solid(box(cf * CF(x, 5.2, z), V(0.5, 4.8, 0.5), TEAK, WOOD))
+                box(cf * CF(x, 7.4, z), V(0.9, 0.5, 0.9), GOLD, Enum.Material.Metal)
+            end
+        end
+        box(cf * CF(0, 3.3, 0), V(w, 0.35, d), TEAK, WOOD)
+        local roof = math.max(w, d) + 4
+        hipRoof(cf * CF(0, 7.9, 0), roof, roof * 0.36, rgb(116, 90, 54))
+        lamp(cf:PointToWorldSpace(V(0, 6.6, 0)), 20)
+    end
+    local function wall(cf, len)
+        brick(cf * CF(0, 2, 0), V(len, 4, 1.2))
+        stone(cf * CF(0, 0.4, 0), V(len + 0.1, 0.8, 1.6))
+        stone(cf * CF(0, 4.3, 0), V(len + 0.1, 0.6, 1.8))
+        for x = -len / 2, len / 2, len / 3 do
+            stone(cf * CF(x, 2.6, 0), V(1.7, 5.2, 1.9))
+            stone(cf * CF(x, 5.5, 0), V(2.2, 0.6, 2.4))
+            stone(cf * CF(x, 6.3, 0), V(1, 1, 1))
+        end
+        moss(cf * CF(rng:NextNumber(-len / 3, len / 3), 4.65, 0), V(3, 0.3, 1.7))
+    end
+    local function statue(cf) -- arca penjaga berkain poleng
+        stone(cf * CF(0, 0.8, 0), V(2.4, 1.6, 2.4))
+        for i = -2, 2 do
+            for j = 0, 2 do
+                box(cf * CF(i * 0.48, 1.85 + j * 0.45, -0.95), V(0.48, 0.45, 0.2), ((i + j) % 2 == 0) and rgb(24, 24, 26) or rgb(236, 234, 226), Enum.Material.Fabric)
+            end
+        end
+        stone(cf * CF(0, 2.6, 0), V(1.8, 2, 1.5))
+        stone(cf * CF(0, 4.3, -0.1), V(1.5, 1.4, 1.4))
+        stone(cf * CF(0, 5.25, 0), V(1.9, 0.5, 1.7))
+        stone(cf * CF(0, 5.8, 0), V(0.9, 0.7, 0.9))
+        for _, x in ipairs({-0.35, 0.35}) do part(V(0.3, 0.3, 0.3), cf * CF(x, 4.5, -0.82), rgb(230, 225, 205), nil, BALL) end
+        stone(cf * CF(1.15, 2.9, -0.4) * ANG(0.4, 0, -0.3), V(0.6, 2, 0.6))
+    end
+    local function tedung(cf, color) -- payung upacara
+        pillar(cf.Position, 9, 0.3, TEAK, Enum.Material.Wood)
+        hipRoof(cf * CF(0, 9, 0), 5, 1.3, color)
+        for i = -4, 4 do
+            for _, z in ipairs({-2.5, 2.5}) do
+                box(cf * CF(i * 0.55, 8.5, z), V(0.35, 0.8, 0.08), GOLD, Enum.Material.Fabric)
+                box(cf * CF(z, 8.5, i * 0.55), V(0.08, 0.8, 0.35), GOLD, Enum.Material.Fabric)
+            end
+        end
+        pillar(cf.Position + V(0, 10.1, 0), 1, 0.45, GOLD, Enum.Material.Metal)
+    end
+    local function penjor(cf)
+        local p = cf.Position
+        local pts = branch(p, cf:PointToWorldSpace(V(0, 14, -7)), 0.6, 0.18, V(0, 8, 2))
+        local all = {p, pts[1], pts[2], pts[3], pts[4]}
+        for i = 1, 4 do
+            for k = 0, 3 do
+                local q = all[i]:Lerp(all[i + 1], k / 4)
+                if i > 1 or k > 1 then
+                    for side = -1, 1, 2 do
+                        leafTri(CF(q) * cf.Rotation * ANG(-math.pi / 2, 0, side * 0.5), 0.55, 2.2, 0.08, rgb(232, 214, 120), Enum.Material.Fabric)
+                    end
+                end
+            end
+        end
+        for i = 0, 4 do part(V(0.7, 0.7, 0.7), CF(pts[4] - V(0, 0.6 + i * 0.7, 0)), (i % 2 == 0) and GOLD or rgb(240, 236, 210), Enum.Material.Fabric, BALL) end
+        stone(cf * CF(0, 0.5, 0), V(1.6, 1, 1.6))
+    end
+    local function frond(cf, len)
+        if needleFrond() then
+            meshBough(cf, len, 1.1, rgb(66, 124, 46))
+            return
+        end
+        part(V(0.15, 0.15, len), cf * CF(0, 0, -len / 2), rgb(92, 116, 40), Enum.Material.Wood)
+        for i = 1, (UIS.TouchEnabled and 6 or 10) do
+            local t = i / 11
+            for side = -1, 1, 2 do
+                leafTri(cf * CF(0, -t * t * 1.6, -len * t) * ANG(-0.25, side * 1.05, side * 0.35), 0.55, len * 0.34 * (1 - t * 0.5), 0.07, rgb(58, 112, 42), Enum.Material.Grass)
+            end
+        end
+    end
+    local function kelapa(p, s)
+        local lean = V(rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4))
+        local top = p + V(0, 18 * s, 0) + lean
+        branch(p - V(0, 0.5, 0), top, 1.5 * s, 0.8 * s, V(0, 0, 0) - lean * 0.5)
+        solid(part(V(1.2, 6, 1.2), CF(p + V(0, 3, 0)), DARK, nil, nil, 1)).CastShadow = false
+        for k = 0, 10 do
+            frond(CF(top) * ANG(0, k * 0.571, 0) * ANG(rng:NextNumber(-0.45, 0.55), 0, 0), rng:NextNumber(7, 9) * s)
+        end
+        for k = 0, 3 do part(V(1, 1.1, 1) * s, CF(top + V(math.cos(k * 1.6) * 0.8, -0.8, math.sin(k * 1.6) * 0.8)), rgb(122, 142, 48), nil, BALL) end
+    end
+    local function kamboja(p, s)
+        local bark = rgb(132, 122, 108)
+        local fork = p + V(0, 3.5 * s, 0)
+        solid(pillar(p - V(0, 0.4, 0), 4 * s, 1.3 * s, bark, Enum.Material.Wood))
+        for k = 0, 4 do
+            local a = k * 1.256 + rng:NextNumber(-0.3, 0.3)
+            local tip = fork + V(math.cos(a) * 3.6, rng:NextNumber(2, 4.5), math.sin(a) * 3.6) * s
+            branch(fork, tip, 0.8 * s, 0.35 * s, V(0, 1, 0))
+            for i = 0, 6 do
+                leafTri(CF(tip) * ANG(0, i * 0.9, 0) * ANG(rng:NextNumber(-0.2, 0.4), 0, 0), 0.8, 1.9, 0.08, rgb(52, 102, 48), Enum.Material.Grass)
+            end
+            for _ = 1, (UIS.TouchEnabled and 3 or 6) do
+                local q = tip + V(rng:NextNumber(-1, 1), rng:NextNumber(0.2, 1), rng:NextNumber(-1, 1))
+                flower({}, CFrame.lookAt(q, q + V(rng:NextNumber(-0.5, 0.5), 1, rng:NextNumber(-0.5, 0.5))), 0.5, rgb(255, 248, 226))
+            end
+        end
+    end
+    local function at(cf, x, y, z) return cf * CF(x, y or 0, z or 0) end
+
+    -- gerbang utama: candi bentar + penjor + arca di tepi danau
+    local gate = spot(0, 13, 13, 20, 70)
+    if gate then
+        candiBentar(gate, 0.95)
+        for side = -1, 1, 2 do
+            statue(at(gate, side * 3.6, 0, -4.5))
+            obor(at(gate, side * 7, 0, -5).Position)
+            penjor(at(gate, side * 11.5, 0, -3))
+        end
+        board(gate.Position + V(0, 19, 0), 20, 4, {{"OM SWASTIASTU", rgb(255, 224, 140)}, {"DiiHub • Bali", rgb(255, 245, 225)}})
+    end
+
+    -- kompleks pura kuno: tembok bata, candi bentar, meru, padmasana, bale
+    local pura = spot(270, 36, 25, 30, 110)
+    if pura then
+        solid(box(at(pura, 0, -0.6, 0), V(48, 2, 48), rgb(118, 112, 100), Enum.Material.Cobblestone))
+        local yard = at(pura, 0, 0.4, 0)
+        wall(at(yard, 0, 0, 23), 44)
+        for side = -1, 1, 2 do
+            wall(at(yard, side * 22.5, 0, 0) * ANG(0, math.pi / 2, 0), 44)
+            wall(at(yard, side * 16.5, 0, -23), 13)
+            statue(at(yard, side * 5, 0, -25))
+            tedung(at(yard, side * 8, 0, -18), side == 1 and rgb(235, 190, 40) or rgb(238, 234, 222))
+            obor(at(yard, side * 9, 0, -26).Position)
+        end
+        candiBentar(at(yard, 0, 0, -23), 0.72)
+        meru(at(yard, -12, 0, 12), 11)
+        meru(at(yard, 1, 0, 13), 7)
+        padmasana(at(yard, 13, 0, 13))
+        bale(at(yard, -13, 0, -6) * ANG(0, -math.pi / 2, 0), 10, 6)
+        bale(at(yard, 13, 0, -6) * ANG(0, math.pi / 2, 0), 10, 6)
+        for _, x in ipairs({-18, 18}) do kamboja(at(yard, x, 0, -17).Position, 0.9) end
+    else
+        local m = spot(250, 20, 7, 34, 80)
+        if m then meru(m, 9) end
+        local q = spot(290, 20, 5, 20, 80)
+        if q then padmasana(q) end
+    end
+
+    -- bangunan dan suasana di sekeliling danau
+    for _, o in ipairs({{80, 26}, {150, 24}}) do
+        local c = spot(o[1], o[2], 9, 14, 60)
+        if c then bale(c, 10, 8) end
+    end
+    local shrine = spot(200, 24, 7, 34, 60)
+    if shrine then meru(shrine, 5) end
+    for _, deg in ipairs({28, 58, 112, 182, 228, 318, 344}) do
+        local c, low = spot(deg, 8, 1.5, 14, 25)
+        if c then penjor(CF(c.X, low, c.Z) * c.Rotation) end
+    end
+    for _, deg in ipairs({18, 44, 100, 128, 170, 215, 305, 334}) do
+        local c, low = spot(deg, 5, 1, 6, 20)
+        if c then obor(V(c.X, low, c.Z)) end
+    end
+    for i = 1, (UIS.TouchEnabled and 7 or 12) do
+        local c, low = spot(layout:NextInteger(0, 359), layout:NextNumber(16, 50), 4, 14, 20)
+        if c then kelapa(V(c.X, low, c.Z), layout:NextNumber(0.75, 1.2)) end
+        if S.Token ~= token then return end
+    end
+    for i = 1, (UIS.TouchEnabled and 5 or 9) do
+        local c, low = spot(layout:NextInteger(0, 359), layout:NextNumber(8, 34), 4, 10, 20)
+        if c then kamboja(V(c.X, low, c.Z), layout:NextNumber(0.8, 1.15)) end
+        if S.Token ~= token then return end
+    end
+    for _ = 1, 30 do -- canang sari di tanah
+        local c, low = spot(layout:NextInteger(0, 359), layout:NextNumber(3, 14), 0.8, 2, 5)
+        if c then
+            local q = CF(c.X, low + 0.2, c.Z) * c.Rotation
+            box(q, V(1.1, 0.3, 1.1), rgb(150, 150, 62), Enum.Material.Fabric)
+            for k, col in ipairs({rgb(240, 80, 130), rgb(255, 210, 50), rgb(245, 245, 240), rgb(130, 80, 180)}) do
+                flower({}, q * ANG(0, k * math.pi / 2, 0) * CF(0, 0.3, -0.25) * ANG(math.pi / 2, 0, 0), 0.25, col)
+            end
+        end
+    end
+    if hasLake then
+        for _ = 1, (UIS.TouchEnabled and 16 or 32) do -- teratai
+            local deg = layout:NextInteger(0, 359)
+            local q = center + dirAt(deg) * (shore(deg) * layout:NextNumber(0.35, 0.85))
+            if isWater(q.X, q.Z, center.Y) then
+                part(V(0.12, 2.6, 2.6), CF(q + V(0, 0.1, 0)) * ANG(0, 0, math.pi / 2), rgb(54, 112, 62), Enum.Material.Grass, CYL)
+                flower({}, CF(q + V(0, 0.55, 0)) * ANG(math.pi / 2, 0, 0), 0.75, rgb(246, 140, 180))
+            end
+        end
+    end
+    info("DiiHub", "Bali Kuno siap. Om Swastiastu!")
+end
+
+GraphicsPresets.Bali = function()
+    local terrain = workspace.Terrain
+    for k, v in pairs({WaterColor = rgb(28, 100, 104), WaterReflectance = 0.8, WaterTransparency = 0.65, WaterWaveSize = 0.1, WaterWaveSpeed = 8}) do
+        pcall(function()
+            local old = terrain[k]
+            terrain[k] = v
+            S.Restore[#S.Restore + 1] = function() terrain[k] = old end
+        end)
+    end
+    setLight({ClockTime = 16.9, Brightness = 2.6, GlobalShadows = true, ExposureCompensation = 0.05, ShadowSoftness = 0.3,
+        EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1, FogStart = 250, FogEnd = 2500, FogColor = rgb(236, 190, 140),
+        Ambient = rgb(112, 98, 88), OutdoorAmbient = rgb(146, 128, 110)})
+    local a = getAtmo()
+    a.Density, a.Offset, a.Glare, a.Haze = 0.27, 0.2, 0.3, 1.4
+    a.Color, a.Decay = rgb(240, 208, 170), rgb(190, 122, 90)
+    addFx("ColorCorrectionEffect", "Bali", {TintColor = rgb(255, 240, 218), Saturation = 0.12, Contrast = 0.1})
+    addFx("BloomEffect", "BaliBloom", {Intensity = 0.3, Size = 24, Threshold = 1.4})
+    addFx("SunRaysEffect", "BaliRays", {Intensity = 0.09, Spread = 0.8})
+    setClouds(0.5, 0.35, rgb(255, 232, 208))
+    if BALI_MUSIC_ID ~= 0 then musicPanel(sound(BALI_MUSIC_ID, 0.6)) end
+    local token = S.Token
+    task.spawn(function()
+        local ok, err = pcall(buildBali, token)
+        if not ok then warn("[DiiUi HUB] bali: " .. tostring(err)) end
     end)
 end
 
@@ -7263,6 +7664,7 @@ local function graphicsTab()
     end)
     button("☃  Salju Siang (kado, rusa, boneka salju)", function() preset("SaljuSiang") notify("Salju Siang aktif") end)
     button("🎆  Tahun Baru 2027 DiiHub", function() preset("TahunBaru") notify("Tahun Baru 2027 aktif") end)
+    button("🌴  Bali Kuno (pura, meru, candi bentar)", function() preset("Bali") notify("Bali Kuno aktif") end)
     button("☀  Kemarau", function() preset("Kemarau") notify("Kemarau aktif") end)
     button("🌦  Hujan Gerimis", function() preset("Gerimis") notify("Hujan gerimis aktif") end)
     button("🌧  Hujan Deras", function() preset("HujanDeras") notify("Hujan deras aktif") end)
