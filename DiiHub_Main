@@ -3908,65 +3908,39 @@ end
 
 -- Salju: salju turun + langit putih kebiruan + dekorasi Natal (topi, rusa, lampu)
 GraphicsPresets.Salju = function()
-    setLight({ClockTime = 13, Brightness = 2.2, GlobalShadows = true, ExposureCompensation = 0.15,
-        FogStart = 30, FogEnd = 650, FogColor = Color3.fromRGB(215, 225, 238),
-        Ambient = Color3.fromRGB(110, 125, 150), OutdoorAmbient = Color3.fromRGB(150, 165, 190)})
+    setLight({ClockTime = 0, Brightness = 2, GlobalShadows = true, ExposureCompensation = 0.2,
+        FogStart = 80, FogEnd = 900, FogColor = Color3.fromRGB(28, 40, 82),
+        Ambient = Color3.fromRGB(92, 104, 150), OutdoorAmbient = Color3.fromRGB(112, 128, 178)})
     local a = getAtmo()
-    a.Density, a.Offset, a.Glare, a.Haze = 0.4, 0.15, 0, 1.8
-    a.Color = Color3.fromRGB(225, 233, 245)
-    a.Decay = Color3.fromRGB(180, 195, 215)
-    addFx("ColorCorrectionEffect", "Salju", {TintColor = Color3.fromRGB(225, 236, 255),
-        Saturation = -0.25, Contrast = 0.08, Brightness = 0.05})
-    addFx("BloomEffect", "SaljuBloom", {Intensity = 0.35, Size = 28, Threshold = 1.1})
-    setClouds(0.85, 0.7, Color3.fromRGB(235, 240, 248))
+    a.Density, a.Offset, a.Glare, a.Haze = 0.26, 0.1, 0, 1
+    a.Color = Color3.fromRGB(45, 62, 112)
+    a.Decay = Color3.fromRGB(18, 26, 60)
+    addFx("ColorCorrectionEffect", "Salju", {TintColor = Color3.fromRGB(218, 230, 255),
+        Saturation = 0.06, Contrast = 0.12, Brightness = 0.01})
+    addFx("BloomEffect", "SaljuBloom", {Intensity = 0.75, Size = 30, Threshold = 0.95})
+    -- langit bersih tanpa awan supaya bulan dan bintang kelihatan
+    setClouds(0, 0, Color3.fromRGB(60, 75, 120))
     applySnowGround()
-    addFx("DepthOfFieldEffect", "SaljuDOF", {FarIntensity = 0.1, FocusDistance = 60, InFocusRadius = 90, NearIntensity = 0})
-    addFx("SunRaysEffect", "SaljuRays", {Intensity = 0.06, Spread = 0.8})
-    -- salju HD berlapis: butiran halus rapat + kepingan besar lembut (bokeh) + butiran jauh yang jatuh cepat
-    startWeather({Sound = {"snow", 0.8}, Size = Vector3.new(90, 1, 90), Height = 24, Count = 2, Props = {
-        Texture = SMOKE_TEX, Rate = 230,
-        Color = ColorSequence.new(Color3.new(1, 1, 1)),
-        Size = ns({0, 0.13}, {1, 0.19}),
-        Transparency = ns({0, 1}, {0.08, 0.12}, {0.88, 0.2}, {1, 1}),
-        Lifetime = NumberRange.new(8, 11), Speed = NumberRange.new(1.5, 3),
-        SpreadAngle = Vector2.new(35, 35), Acceleration = Vector3.new(1.0, -1.3, 0.35),
-        Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-60, 60),
-        LightInfluence = 0.35, LightEmission = 0.25,
-    }, Extra = {
-        {Count = 1, Props = {
-            Texture = SMOKE_TEX, Rate = 22,
-            Color = ColorSequence.new(Color3.new(1, 1, 1)),
-            Size = ns({0, 0.5}, {1, 0.85}),
-            Transparency = ns({0, 1}, {0.1, 0.55}, {0.85, 0.6}, {1, 1}),
-            Lifetime = NumberRange.new(6, 9), Speed = NumberRange.new(0.8, 1.8),
-            SpreadAngle = Vector2.new(40, 40), Acceleration = Vector3.new(0.8, -0.9, 0.3),
-            Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-25, 25),
-            LightInfluence = 0.1, LightEmission = 0.6,
-        }},
-        {Count = 1, Props = {
-            Texture = SMOKE_TEX, Rate = 120,
-            Color = ColorSequence.new(Color3.new(1, 1, 1)),
-            Size = NumberSequence.new(0.09),
-            Transparency = ns({0, 1}, {0.1, 0.3}, {0.9, 0.3}, {1, 1}),
-            Lifetime = NumberRange.new(5, 7), Speed = NumberRange.new(3, 5),
-            SpreadAngle = Vector2.new(20, 20), Acceleration = Vector3.new(1.6, -2.4, 0.5),
-            LightInfluence = 0.3, LightEmission = 0.3,
-        }},
-    }})
-    pcall(createXmasDeco)
-    -- daftar emitter untuk efek angin (diperbarui tiap frame oleh dekorasi Natal)
-    pcall(function()
-        local list = {}
-        if weather.Part then
-            for _, e in ipairs(weather.Part:GetChildren()) do
-                if e:IsA("ParticleEmitter") then
-                    local big = e.Size.Keypoints[1].Value > 0.3
-                    list[#list + 1] = {E = e, A = e.Acceleration, K = big and 1.2 or 0.7}
-                end
-            end
-        end
-        XmasDeco.Emitters = list
-    end)
+    -- salju tenang: butiran kecil jarang + kepingan bintang berkilau + sedikit bola cahaya
+    local white = ColorSequence.new(Color3.new(1, 1, 1))
+    local function flake(texture, rate, size, tr, glow)
+        return {
+            Texture = texture, Rate = rate, Color = white, Size = size,
+            Transparency = ns({0, 1}, {0.1, tr}, {0.85, tr}, {1, 1}),
+            Lifetime = NumberRange.new(9, 12), Speed = NumberRange.new(1.2, 2.4),
+            SpreadAngle = Vector2.new(30, 30), Acceleration = Vector3.new(0.4, -0.7, 0.2),
+            Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-20, 20),
+            LightInfluence = 0, LightEmission = glow,
+        }
+    end
+    startWeather({Sound = {"snow", 0.8}, Size = Vector3.new(100, 1, 100), Height = 22, Count = 1,
+        Props = flake(SMOKE_TEX, 40, ns({0, 0.14}, {1, 0.18}), 0.1, 0.6),
+        Extra = {
+            {Count = 1, Props = flake("rbxasset://textures/particles/sparkles_main.dds", 6, ns({0, 0.55}, {1, 0.75}), 0.15, 1)},
+            {Count = 1, Props = flake(SMOKE_TEX, 2, ns({0, 0.7}, {1, 1}), 0.45, 1)},
+        }})
+    -- dekorasi boneka salju / rusa / beruang: default mati supaya tidak ramai
+    if shared.DiiSaljuRamai then pcall(createXmasDeco) end
 end
 
 -- Kemarau: terik, kering, berdebu, langit hampir tanpa awan
@@ -6041,6 +6015,10 @@ local function graphicsTab()
     button("🌧  Cinematic + Hujan (Galau)", function() preset("CinematicGalau") notify("Cinematic Galau aktif") end)
     label("🌦 CUACA")
     button("❄  Salju + Rumput", function() preset("Salju") notify("Salju aktif") end)
+    Inv.ToggleButton("⛄  Dekorasi Salju (boneka, rusa)", function() return shared.DiiSaljuRamai == true end, function()
+        shared.DiiSaljuRamai = not shared.DiiSaljuRamai
+        preset("Salju")
+    end)
     button("☀  Kemarau", function() preset("Kemarau") notify("Kemarau aktif") end)
     button("🌦  Hujan Gerimis", function() preset("Gerimis") notify("Hujan gerimis aktif") end)
     button("🌧  Hujan Deras", function() preset("HujanDeras") notify("Hujan deras aktif") end)
@@ -24143,7 +24121,7 @@ end)()
 --==================================================
 -- TAMBAHAN: SV LIMITED (simpan/muat), AIR WALK (movement), FAKE LAG (players)
 --==================================================
-do
+;(function()
     local RS, UIS_ = RunService, UIS
     local PSx = shared.DiiUiPersist
     local PD = PSx and PSx.Data or {}
@@ -24367,13 +24345,13 @@ do
         label("Mode 2 ikut membekukan karaktermu sebentar di layarmu sendiri.")
     end
     LP.CharacterAdded:Connect(function() if FL.On and FL.Mode == 2 then flStart() end end)
-end
+end)()
 
 
 --==================================================
 -- 🔎 AVATAR SCANNER & 🎯 PELACAK PEMAIN (menu Players)
 --==================================================
-do
+;(function()
     local MPS = game:GetService("MarketplaceService")
     local PSy = shared.DiiUiPersist
     local PDy = PSy and PSy.Data or {}
@@ -24500,13 +24478,13 @@ do
             end, {noKey = true})
         end
     end
-end
+end)()
 
 
 --==================================================
 -- 🛡 DETEKTOR ANOMALI & 🧭 JEJAK PEMAIN (menu Players)
 --==================================================
-do
+;(function()
     local RSz = RunService
     ------------------------------------------------
     -- Detektor Anomali: tandai pemain yang kecepatannya tidak wajar,
@@ -24662,7 +24640,7 @@ do
         end
     end
     Players.PlayerRemoving:Connect(function(p) if TR.Target == p then trStop() TR.Target = nil end end)
-end
+end)()
 
 
 --==================================================
@@ -24670,7 +24648,7 @@ end
 -- Keduanya terlihat oleh SEMUA pemain: animasi lewat Animator ikut tereplikasi,
 -- dan chat dikirim lewat sistem chat resmi Roblox.
 --==================================================
-do
+;(function()
     local PSs = shared.DiiUiPersist
     local PDs = PSs and PSs.Data or {}
     if type(PDs.poses) ~= "table" then PDs.poses = {} end
@@ -25015,7 +24993,7 @@ do
             end)
         end
     end
-end
+end)()
 
 Inv.movementTab = makeMergedTab({
     {name = "📍  Teleport Pemain", fn = teleportTab},
@@ -25324,13 +25302,13 @@ end
 ----------------------------------------------------------------
 local FG = {On = false, Level = 0, Low = 25, High = 45, Fps = 60, LowT = 0, HighT = 0,
     Cool = 0, Busy = false, Hist = {}, Undo = {{}, {}, {}}}
-do
+;(function()
     local d = PS() and PS().Data and PS().Data.fpsGuard
     if type(d) == "table" then
         FG.Low = tonumber(d.low) or FG.Low
         FG.High = tonumber(d.high) or FG.High
     end
-end
+end)()
 local function fgSave() saveKey("fpsGuard", {on = FG.On, low = FG.Low, high = FG.High}) end
 
 local function setProp(inst, prop, val, list)
@@ -25524,7 +25502,7 @@ local SC = {On = false, Last = nil, Slots = {
     {name = "🌇 Sore", start = 16, preset = "Senja"},
     {name = "🌙 Malam", start = 19, preset = "GtaVice"},
 }}
-do
+;(function()
     local d = PS() and PS().Data and PS().Data.sched
     if type(d) == "table" and type(d.slots) == "table" then
         for i, s in ipairs(SC.Slots) do
@@ -25535,7 +25513,7 @@ do
             end
         end
     end
-end
+end)()
 local function scSave()
     local slots = {}
     for i, s in ipairs(SC.Slots) do slots[i] = {start = s.start, preset = s.preset} end
@@ -27329,7 +27307,7 @@ end)()
 -- Hanya menambah hiasan (gradasi, border emas bergerak, kilau, tab aktif menyala).
 -- Tidak mengubah fitur apa pun. Kalau ada bagian yang gagal, menu tetap jalan normal.
 --==================================================
-do
+;(function()
     local ok, err = pcall(function()
         local TweenService = game:GetService("TweenService")
         local G1, G2, G3 = Color3.fromRGB(255, 205, 90), Color3.fromRGB(255, 240, 190), Color3.fromRGB(255, 120, 190)
@@ -27609,7 +27587,7 @@ do
         end)
     end)
     if not ok then warn("[DiiUi HUB] skin gagal (menu tetap normal): " .. tostring(err)) end
-end
+end)()
 
 --==================================================
 -- STUDIO PREMIUM: paket animasi & emote dari Marketplace
@@ -28752,6 +28730,365 @@ end)()
 end)()
 
 
+--==================================================
+-- DiiUi HUB | AFK TEKS (sapa otomatis) + JALAN DI DINDING
+-- Dibungkus fungsi sendiri supaya tidak menambah variabel local di level atas.
+--==================================================
+;(function()
+local TCS = game:GetService("TextChatService")
+
+local function info(msg)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = "DiiUi HUB", Text = msg, Duration = 3})
+    end)
+end
+local function myRoot()
+    local ch = LP.Character
+    return ch and ch:FindFirstChild("HumanoidRootPart"), ch and ch:FindFirstChildOfClass("Humanoid"), ch
+end
+
+---------------- AFK TEKS ----------------
+local DEFAULTS = {
+    "Halo {nama}! Aku lagi AFK dulu ya 👋",
+    "Hai {nama}, orangnya lagi AFK, tunggu sebentar ya 😴",
+    "Eh ada {nama}! Maaf aku lagi AFK, nanti aku balas ✨",
+    "Selamat datang {nama}! Aku lagi pergi sebentar 🙏",
+    "{nama}, aku AFK dulu ya, jangan diculik 😆",
+}
+local PS = shared.DiiUiPersist
+local D = PS and PS.Data.afkGreet
+if type(D) ~= "table" then D = {} end
+if type(D.list) ~= "table" or #D.list == 0 then D.list = {table.unpack(DEFAULTS)} end
+D.sel = math.clamp(tonumber(D.sel) or 1, 1, #D.list)
+D.radius = tonumber(D.radius) or 12
+D.delay = tonumber(D.delay) or 90
+if D.random == nil then D.random = true end
+local function save()
+    if PS then PS.Data.afkGreet = D PS.Save() end
+end
+
+local AFK = {On = false, Last = {}, Near = {}, LastSend = 0, LastIdx = 0, Tick = 0}
+
+local function send(text)
+    local ok = pcall(function()
+        local ch = TCS:FindFirstChild("TextChannels")
+        local general = ch and ch:FindFirstChild("RBXGeneral")
+        if general then
+            general:SendAsync(text)
+        else
+            game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(text, "All")
+        end
+    end)
+    if not ok then info("Chat gagal terkirim di game ini") end
+end
+
+local function compose(name)
+    local i = D.sel
+    if D.random and #D.list > 1 then
+        repeat i = math.random(1, #D.list) until i ~= AFK.LastIdx
+    end
+    AFK.LastIdx = i
+    local tpl = D.list[i] or DEFAULTS[1]
+    return (tpl:gsub("{nama}", function() return name end))
+end
+
+local afkConn = RunService.Heartbeat:Connect(function(dt)
+    if not AFK.On then return end
+    AFK.Tick = AFK.Tick + dt
+    if AFK.Tick < 0.5 then return end
+    AFK.Tick = 0
+    local root = myRoot()
+    if not root then return end
+    local now = os.clock()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            local near = r ~= nil and (r.Position - root.Position).Magnitude <= D.radius
+            if not near then
+                AFK.Near[p.UserId] = nil
+            elseif not AFK.Near[p.UserId] then
+                local last = AFK.Last[p.UserId]
+                if last and now - last < D.delay then
+                    AFK.Near[p.UserId] = true
+                elseif now - AFK.LastSend >= 4 then
+                    -- kalau jeda 4 detik belum lewat, pemain ini disapa di putaran berikutnya
+                    AFK.Near[p.UserId] = true
+                    AFK.Last[p.UserId] = now
+                    AFK.LastSend = now
+                    task.spawn(send, compose(p.DisplayName))
+                end
+            end
+        end
+    end
+end)
+
+Inv.afkTextTab = function()
+    clearContent()
+    label("👋 AFK TEKS (SAPA OTOMATIS)")
+    label("Pemain yang mendekat disapa lewat chat, jadi semua orang bisa lihat. Tulis {nama} untuk display name dia.")
+    toggleButton("👋  AFK Teks", function() return AFK.On end, function()
+        AFK.On = not AFK.On
+        AFK.Near, AFK.Last = {}, {}
+    end)
+    toggleButton("🎲  Teks acak (bervariasi)", function() return D.random end, function()
+        D.random = not D.random
+        save()
+    end)
+    slider("Jarak sapa (stud)", 5, 40, D.radius, 1, function(v) D.radius = v save() end)
+    slider("Jeda sapa orang yang sama (detik)", 30, 600, D.delay, 10, function(v) D.delay = v save() end)
+
+    label("📝 DAFTAR TEKS (ketuk untuk memilih)")
+    for i, text in ipairs(D.list) do
+        local b = button((i == D.sel and "✅ " or "◻ ") .. text, function()
+            D.sel = i
+            D.random = false
+            save()
+            Inv.afkTextTab()
+        end, {noKey = true})
+        if i == D.sel then b.BackgroundColor3 = Color3.fromRGB(40, 150, 90) end
+    end
+
+    local box = textbox("Ketik teks, contoh: Halo {nama}, aku AFK")
+    box.Text = D.list[D.sel] or ""
+    local function typed()
+        local t = box.Text:match("^%s*(.-)%s*$")
+        if t == "" then info("Teksnya masih kosong") return nil end
+        if #t > 160 then info("Teks kepanjangan (maks 160)") return nil end
+        return t
+    end
+    button("💾  Simpan ubahan ke teks terpilih", function()
+        local t = typed()
+        if t then D.list[D.sel] = t save() Inv.afkTextTab() end
+    end, {noKey = true})
+    button("➕  Tambah sebagai teks baru", function()
+        local t = typed()
+        if t then
+            table.insert(D.list, t)
+            D.sel = #D.list
+            save()
+            Inv.afkTextTab()
+        end
+    end, {noKey = true})
+    button("🗑  Hapus teks terpilih", function()
+        if #D.list <= 1 then info("Minimal harus ada 1 teks") return end
+        table.remove(D.list, D.sel)
+        D.sel = math.clamp(D.sel, 1, #D.list)
+        save()
+        Inv.afkTextTab()
+    end, {noKey = true})
+    button("↺  Kembalikan teks bawaan", function()
+        D.list, D.sel = {table.unpack(DEFAULTS)}, 1
+        save()
+        Inv.afkTextTab()
+    end, {noKey = true})
+end
+
+---------------- JALAN DI DINDING ----------------
+local UP = Vector3.new(0, 1, 0)
+local W = {On = false, Stuck = false, Normal = UP, Speed = 16, Block = 0, Tracks = {}}
+local rp = RaycastParams.new()
+rp.FilterType = Enum.RaycastFilterType.Exclude
+
+local controls
+pcall(function()
+    controls = require(LP:WaitForChild("PlayerScripts", 3):WaitForChild("PlayerModule", 3)):GetControls()
+end)
+local function moveInput()
+    if controls then
+        local ok, v = pcall(function() return controls:GetMoveVector() end)
+        if ok and v then return v end
+    end
+    if UIS:GetFocusedTextBox() then return Vector3.zero end
+    local function k(c) return UIS:IsKeyDown(c) and 1 or 0 end
+    return Vector3.new(k(Enum.KeyCode.D) - k(Enum.KeyCode.A), 0, k(Enum.KeyCode.S) - k(Enum.KeyCode.W))
+end
+
+local function cast(from, dir, ch)
+    rp.FilterDescendantsInstances = {ch}
+    local hit = workspace:Raycast(from, dir, rp)
+    -- hanya permukaan padat; pemain lain tidak bisa dipanjat
+    if hit and hit.Instance.CanCollide then
+        local m = hit.Instance:FindFirstAncestorOfClass("Model")
+        if not (m and m:FindFirstChildOfClass("Humanoid")) then return hit end
+    end
+    return nil
+end
+
+local function play(name)
+    if W.Current == name then return end
+    W.Current = name
+    for n, t in pairs(W.Tracks) do
+        if n == name then t:Play(0.15) else t:Stop(0.15) end
+    end
+end
+
+local function loadAnims(ch, hum)
+    W.Tracks, W.Current = {}, nil
+    local scr = ch:FindFirstChild("Animate")
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not (scr and animator) then return end
+    for _, name in ipairs({"idle", "walk"}) do
+        local folder = scr:FindFirstChild(name)
+        local anim = folder and folder:FindFirstChildWhichIsA("Animation")
+        if anim then
+            pcall(function()
+                local t = animator:LoadAnimation(anim)
+                t.Priority = Enum.AnimationPriority.Action
+                t.Looped = true
+                W.Tracks[name] = t
+            end)
+        end
+    end
+    scr.Disabled = true
+    for _, t in ipairs(animator:GetPlayingAnimationTracks()) do t:Stop(0.1) end
+end
+
+local function detach(push)
+    if not W.Stuck then return end
+    W.Stuck = false
+    W.Block = os.clock() + 0.7
+    for _, t in pairs(W.Tracks) do pcall(function() t:Stop(0.1) end) end
+    W.Tracks, W.Current = {}, nil
+    local root, hum, ch = myRoot()
+    if not (root and hum) then return end
+    local scr = ch:FindFirstChild("Animate")
+    if scr then scr.Disabled = false end
+    hum.PlatformStand = false
+    local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+    if look.Magnitude < 0.1 then look = Vector3.new(0, 0, -1) end
+    local pos = root.Position + W.Normal * 2
+    root.CFrame = CFrame.lookAt(pos, pos + look.Unit)
+    root.AssemblyAngularVelocity = Vector3.zero
+    root.AssemblyLinearVelocity = push and (W.Normal * 35) or Vector3.zero
+    hum:ChangeState(Enum.HumanoidStateType.Freefall)
+    W.Normal = UP
+end
+
+local function attach(hit, ch, hum)
+    if not W.Stuck then
+        W.Stuck = true
+        hum.PlatformStand = true
+        loadAnims(ch, hum)
+    end
+    W.Normal = hit.Normal
+end
+
+local function step(dt)
+    local root, hum, ch = myRoot()
+    if not (root and hum) or hum.Health <= 0 or hum.SeatPart then detach(false) return end
+    local height = root.Size.Y / 2 + (hum.RigType == Enum.HumanoidRigType.R6 and 2 or hum.HipHeight)
+
+    if not W.Stuck then
+        -- di lantai biasa jalan tetap normal; menempel saat jalan menabrak dinding
+        local md = hum.MoveDirection
+        if os.clock() < W.Block or md.Magnitude < 0.1 then return end
+        local hit = cast(root.Position, md.Unit * 2.5, ch)
+        if hit and hit.Normal.Y < 0.5 then
+            attach(hit, ch, hum)
+            root.CFrame = CFrame.lookAt(hit.Position + hit.Normal * height, hit.Position + hit.Normal * height + UP, hit.Normal)
+        end
+        return
+    end
+
+    local up = W.Normal
+    local cam = workspace.CurrentCamera.CFrame
+    local look = cam.LookVector
+    local fwd = look - up * look:Dot(up)
+    if fwd.Magnitude < 0.4 then
+        -- kamera menghadap permukaan: "maju" mengikuti atas layar
+        local cu = cam.UpVector * (look:Dot(up) < 0 and 1 or -1)
+        fwd = cu - up * cu:Dot(up)
+    end
+    if fwd.Magnitude < 0.01 then fwd = root.CFrame.UpVector:Cross(root.CFrame.RightVector) end
+    fwd = fwd.Unit
+    local right = fwd:Cross(up).Unit
+    local mv = moveInput()
+    local dir = fwd * -mv.Z + right * mv.X
+    local moving = dir.Magnitude > 0.1
+    if moving then dir = dir.Unit end
+
+    local pos = root.Position
+    local ahead = moving and cast(pos, dir * 2.2, ch)
+    local hit
+    if ahead then
+        hit = ahead -- pindah ke dinding / langit-langit di depan
+        pos = ahead.Position + ahead.Normal * height
+    else
+        local nextPos = moving and (pos + dir * W.Speed * dt) or pos
+        hit = cast(nextPos, -up * (height + 2.5), ch)
+        if not hit and moving then
+            -- ujung permukaan: putari tepinya
+            hit = cast(nextPos - up * (height + 1), -dir * 4, ch)
+        end
+        if hit then
+            local drop = (nextPos - hit.Position):Dot(hit.Normal)
+            if hit.Normal:Dot(up) > 0.7 then
+                pos = nextPos - hit.Normal * (drop - height)
+            else
+                pos = hit.Position + hit.Normal * height
+            end
+        end
+    end
+    if not hit then detach(false) return end
+
+    local newUp = hit.Normal
+    -- kembali ke lantai datar: lepas, jalan normal lagi
+    if newUp.Y > 0.9 then
+        root.CFrame = root.CFrame.Rotation + pos -- berdiri di atas permukaan barunya
+        W.Normal = newUp
+        detach(false)
+        return
+    end
+    local face = moving and dir or root.CFrame.LookVector
+    face = face - newUp * face:Dot(newUp)
+    if face.Magnitude < 0.05 then
+        face = up - newUp * up:Dot(newUp)
+        if face.Magnitude < 0.05 then face = root.CFrame.UpVector - newUp * root.CFrame.UpVector:Dot(newUp) end
+    end
+    if face.Magnitude < 0.05 then return end
+    W.Normal = newUp
+    root.CFrame = CFrame.lookAt(pos, pos + face.Unit, newUp)
+    root.AssemblyLinearVelocity = moving and dir * W.Speed or Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+    play(moving and "walk" or "idle")
+end
+
+local wallConn = RunService.Heartbeat:Connect(function(dt)
+    if W.On then
+        local ok, err = pcall(step, math.min(dt, 0.1))
+        if not ok then
+            warn("[DiiUi HUB] jalan dinding: " .. tostring(err))
+            W.On = false
+            pcall(detach, false)
+        end
+    end
+end)
+local jumpConn = UIS.JumpRequest:Connect(function()
+    if W.On then detach(true) end
+end)
+local charConn = LP.CharacterAdded:Connect(function()
+    W.Stuck, W.Normal, W.Tracks, W.Current = false, UP, {}, nil
+end)
+
+Gui.Destroying:Connect(function()
+    AFK.On, W.On = false, false
+    pcall(detach, false)
+    for _, c in ipairs({afkConn, wallConn, jumpConn, charConn}) do c:Disconnect() end
+end)
+
+Inv.wallWalkTab = function()
+    clearContent()
+    label("🕷 JALAN DI DINDING (GRAVITASI KAKI)")
+    label("Jalan ke arah dinding, kaki langsung menempel. Bisa naik sampai langit-langit (terbalik). Tombol lompat untuk lepas. Matikan Wall Climb dan Fly dulu.")
+    toggleButton("🕷  Jalan di Dinding", function() return W.On end, function()
+        W.On = not W.On
+        if not W.On then detach(false) end
+    end)
+    slider("Kecepatan jalan di dinding", 6, 50, W.Speed, 2, function(v) W.Speed = v end)
+end
+end)()
+
+
 --####################################################################
 -- [SECTION 13] REGISTRASI TAB SIDEBAR & AUTO-RESTORE
 -- Daftar seluruh makeTab(...) sidebar, pemulihan Auto Save & notifikasi load
@@ -28779,6 +29116,8 @@ makeTab("☀  Graphics", graphicsTab)
 makeTab("🎨  Grafik V4", Inv.gfx4Tab)
 makeTab("🕊  Movement", Inv.movementTab)
 makeTab("👥  Players", Inv.playersTab)
+makeTab("👋  AFK Teks", Inv.afkTextTab)
+makeTab("🕷  Jalan di Dinding", Inv.wallWalkTab)
 makeTab("🛡  Menu Anti", Inv.antiMenuTab)
 makeTab("🧰  Tools V4", Inv.toolsTab)
 makeTab("⚡  FPS Guard", Inv.fpsTab)
