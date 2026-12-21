@@ -4137,8 +4137,15 @@ local function musicPanel(snd)
 end
 
 local function lamp(p, range, color)
-    local bulb = part(V(1.1, 1.1, 1.1), CF(p), color or rgb(255, 214, 140), NEON, BALL)
-    glow(bulb, color or rgb(255, 190, 110), range or 20, 1.8)
+    local warm = color or rgb(255, 190, 105)
+    local iron = rgb(30, 28, 30)
+    local bulb = part(V(0.55, 0.75, 0.55), CF(p), warm, NEON, nil, 0.15)
+    part(V(0.95, 0.18, 0.95), CF(p + V(0, 0.48, 0)), iron, Enum.Material.Metal)
+    part(V(0.75, 0.15, 0.75), CF(p - V(0, 0.45, 0)), iron, Enum.Material.Metal)
+    for x = -1, 1, 2 do
+        for z = -1, 1, 2 do part(V(0.08, 0.8, 0.08), CF(p + V(x * 0.3, 0, z * 0.3)), iron, Enum.Material.Metal) end
+    end
+    glow(bulb, warm, range or 20, 2.1)
 end
 local function wedge(size, cf, color, mat)
     local p = Instance.new("WedgePart")
@@ -4147,47 +4154,66 @@ local function wedge(size, cf, color, mat)
     p.Parent = folder()
     return p
 end
-local function solid(p) p.CanCollide = true return p end
+local function solid(p) p.CanCollide, p.CastShadow = true, true return p end
 -- segitiga datar (2 wedge): pangkal di cf, ujung runcing ke depan (-Z)
 local function leafTri(cf, width, len, thick, color, mat)
+    local out = {}
     for side = -1, 1, 2 do
-        wedge(V(thick, width / 2, len), cf * CF(side * width / 4, 0, -len / 2) * ANG(0, 0, -side * math.pi / 2), color, mat)
+        out[#out + 1] = wedge(V(thick, width / 2, len), cf * CF(side * width / 4, 0, -len / 2) * ANG(0, 0, -side * math.pi / 2), color, mat)
     end
+    return out
 end
-local function pine(p, s) -- cemara: batang meruncing, dahan berlapis menjuntai, salju di atas dahan
-    local bark = rgb(74, 50, 36)
-    for i = 0, 3 do
-        local t = pillar(p + V(0, i * 3.4 * s - 0.4, 0), 3.6 * s, (1.5 - i * 0.3) * s, bark, Enum.Material.Wood)
+local function clump(cf, size) -- gumpalan salju lonjong dan lembut
+    local q = part(size, cf, rgb(228, 236, 248), Enum.Material.Snow)
+    Instance.new("SpecialMesh", q).MeshType = Enum.MeshType.Sphere
+    return q
+end
+local function spray(list, cf, width, len, color) -- satu helai ranting berdaun jarum
+    for _, q in ipairs(leafTri(cf, width, len, 0.1, color, Enum.Material.Grass)) do list[#list + 1] = q end
+end
+local function pine(p, s)
+    local bark = rgb(66, 46, 34)
+    for i = 0, 4 do
+        local t = pillar(p + V(0, i * 3 * s - 0.4, 0), 3.2 * s, (1.45 - i * 0.26) * s, bark, Enum.Material.Wood)
         if i == 0 then solid(t) end
     end
-    local tiers = UIS.TouchEnabled and 8 or 11
-    local perTier = UIS.TouchEnabled and 6 or 8
+    local tiers = UIS.TouchEnabled and 8 or 12
+    local perTier = UIS.TouchEnabled and 5 or 7
     for tier = 0, tiers - 1 do
         local f = tier / (tiers - 1)
-        local len = (6 - 4.6 * f) * s
-        local y = (3.2 + 11.3 * f) * s
+        local len = (5.8 - 4.3 * f) * s
+        local y = (2.8 + 11.8 * f) * s
         for k = 0, perTier - 1 do
-            local yaw = k * math.pi * 2 / perTier + tier * 0.73 + rng:NextNumber(-0.18, 0.18)
-            local l = len * rng:NextNumber(0.85, 1.12)
-            local c = CF(p + V(0, y + rng:NextNumber(-0.25, 0.25) * s, 0)) * ANG(0, yaw, 0)
-                * ANG(-math.rad(rng:NextNumber(16, 28)), 0, math.rad(rng:NextNumber(-7, 7)))
-            local green = rgb(20, 62, 42):Lerp(rgb(46, 105, 66), rng:NextNumber(0, 1))
-            leafTri(c, l * 0.78, l, 0.3 * s, green, Enum.Material.Grass)
-            if k % 2 == tier % 2 then
-                leafTri(c * CF(0, 0.22 * s, -l * 0.34), l * 0.4, l * 0.6, 0.18 * s, rgb(232, 240, 252), Enum.Material.Snow)
+            local yaw = k * math.pi * 2 / perTier + tier * 0.61 + rng:NextNumber(-0.25, 0.25)
+            local l = len * rng:NextNumber(0.8, 1.15)
+            local c = CF(p + V(0, y + rng:NextNumber(-0.35, 0.35) * s, 0)) * ANG(0, yaw, 0)
+                * ANG(-math.rad(rng:NextNumber(12, 30)), 0, 0)
+            local green = rgb(22, 56, 40):Lerp(rgb(58, 100, 68), rng:NextNumber(0, 0.6) + f * 0.4)
+            local list = {part(V(0.16 * s, 0.16 * s, l * 0.8), c * CF(0, 0, -l * 0.4), bark, Enum.Material.Wood)}
+            spray(list, c * CF(0, 0, -l * 0.35) * ANG(0, 0, rng:NextNumber(-0.3, 0.3)), l * 0.34, l * 0.7, green)
+            for side = -1, 1, 2 do
+                spray(list, c * CF(0, -0.05, -l * 0.12) * ANG(0, side * 0.65, side * 0.35), l * 0.3, l * 0.62, green)
             end
+            if rng:NextNumber() < 0.75 then
+                list[#list + 1] = clump(c * CF(0, 0.16, -l * rng:NextNumber(0.45, 0.7)), V(l * 0.24, 0.22 * s, l * 0.4))
+            end
+            local rel = {}
+            for i, q in ipairs(list) do rel[i] = c:ToObjectSpace(q.CFrame) end
+            S.Sway[#S.Sway + 1] = {pivot = c, parts = list, rel = rel, phase = p.X * 0.1 + tier * 0.5 + k}
         end
     end
-    for i = 0, 2 do -- pucuk
-        leafTri(CF(p + V(0, 14.4 * s, 0)) * ANG(0, i * math.pi / 3, 0) * ANG(math.pi / 2, 0, 0), 1.3 * s, 2.4 * s, 0.2 * s, rgb(32, 86, 54), Enum.Material.Grass)
+    for i = 0, 3 do -- pucuk
+        leafTri(CF(p + V(0, 14.2 * s, 0)) * ANG(0, i * math.pi / 4, 0) * ANG(math.pi / 2, 0, 0), 1.1 * s, 2.6 * s, 0.1, rgb(46, 92, 62), Enum.Material.Grass)
     end
-    lamp(p + V(0, 17 * s, 0), 14, rgb(255, 235, 150))
-    for i = 1, 9 do -- lampu natal melilit
-        local f = i / 10
-        local a, r = i * 2.3, (5.2 - 3.9 * f) * s
-        part(V(0.35, 0.35, 0.35), CF(p + V(math.cos(a) * r, (2.4 + 11 * f) * s, math.sin(a) * r)),
-            Color3.fromHSV((i * 0.17) % 1, 0.55, 1), NEON, BALL)
+    clump(CF(p + V(0, 16.7 * s, 0)), V(0.35, 0.6, 0.35))
+    for i = 1, 22 do -- lampu natal kecil hangat, berkelip
+        local f = i / 23
+        local a, r = i * 2.4, (5 - 3.9 * f) * s
+        local q = part(V(0.2, 0.2, 0.2), CF(p + V(math.cos(a) * r, (2.2 + 11.6 * f) * s, math.sin(a) * r)),
+            (i % 4 == 0) and rgb(255, 120, 90) or rgb(255, 208, 130), NEON, BALL)
+        S.Twinkle[#S.Twinkle + 1] = q
     end
+    glow(part(V(0.2, 0.2, 0.2), CF(p + V(0, 6 * s, 0)), bark, nil, nil, 1), rgb(255, 200, 130), 18, 1)
 end
 local function limb(a, b, d, color) -- dahan dari titik a ke b
     part(V(d, d, (b - a).Magnitude + d * 0.4), CFrame.lookAt((a + b) / 2, b), color, Enum.Material.Wood)
@@ -4523,16 +4549,30 @@ local function buildVillage(token)
         end
     end
 
-    -- gerbang di tepi air: dua tiang neon kuning + balok toska
+    -- gerbang kayu berhias daun cemara, salju, dan lampu
     local gp = center + dirAt(0) * (shore(0) - 4)
     local g = face(gp)
+    local log = rgb(92, 58, 36)
     for _, x in ipairs({-11, 11}) do
-        local p = g:PointToWorldSpace(V(x, 0, 0))
-        pillar(p - V(0, 1, 0), 13, 1.4, rgb(255, 225, 60), NEON)
-        lamp(p + V(0, 13, 0), 22, rgb(255, 232, 110))
+        local q = g:PointToWorldSpace(V(x, 0, 0))
+        solid(pillar(q - V(0, 2, 0), 15, 1.3, log, Enum.Material.Wood))
+        part(V(2, 0.8, 2), CF(q + V(0, 0.6, 0)), rgb(110, 106, 104), Enum.Material.Slate)
+        lamp(q + V(0, 14, 0), 22)
     end
-    part(V(24, 1, 1), g * CF(0, 11, 0), rgb(50, 220, 240), NEON)
-    board(gp + V(0, 14, 0), 24, 5, {{"WELCOME 2027", rgb(255, 222, 90)}, {"DiiHub", rgb(160, 240, 255)}})
+    part(V(25, 1.1, 1.1), g * CF(0, 11.4, 0), log, Enum.Material.Wood)
+    part(V(23, 0.6, 0.6), g * CF(0, 9.8, 0), log, Enum.Material.Wood)
+    for i = -22, 22 do
+        local x = i * 0.5
+        local y = 10.9 - math.abs(math.sin(i * math.pi / 11)) * 0.7
+        for k = 0, 1 do
+            leafTri(g * CF(x, y, 0) * ANG(rng:NextNumber(-3, 3), rng:NextNumber(-3, 3), 0), 0.5, 1.3, 0.1, rgb(34, 78, 52), Enum.Material.Grass)
+        end
+        if i % 3 == 0 then
+            S.Twinkle[#S.Twinkle + 1] = part(V(0.3, 0.3, 0.3), g * CF(x, y - 0.5, -0.4), rgb(255, 208, 130), NEON, BALL)
+        end
+    end
+    for i = -5, 5 do clump(g * CF(i * 2.2, 12.05, 0), V(2.8, 0.55, 1.4)) end
+    board(gp + V(0, 14.5, 0), 22, 4.5, {{"WELCOME 2027", rgb(255, 224, 150)}, {"DiiHub", rgb(214, 232, 255)}})
 
     -- dermaga kayu menjorok ke air
     local dock = face(center + dirAt(138) * shore(138))
@@ -4626,6 +4666,70 @@ local function buildVillage(token)
         local t, low = spot(face(at(o[1], o[2])), 2, 2, 0, 7, 1.5, 25)
         if t then snowman(face(V(t.X, low, t.Z))) end
     end
+    -- batu bersalju, semak, dan gundukan salju di sekitar jalan
+    for i = 1, (UIS.TouchEnabled and 24 or 48) do
+        local t, low = spot(CF(at(rng:NextInteger(0, 359), rng:NextNumber(4, 42))), 1.6, 1.6, 0, 3, 1.5, 10)
+        if S.Token ~= token then return end
+        if t then
+            local q = V(t.X, low, t.Z)
+            if i % 3 == 0 then
+                local w = rng:NextNumber(1.4, 3)
+                local rock = part(V(w, w * 0.65, w * 0.8), CF(q + V(0, w * 0.2, 0)) * ANG(0, rng:NextNumber(0, 6), 0), rgb(94, 98, 108), Enum.Material.Slate)
+                Instance.new("SpecialMesh", rock).MeshType = Enum.MeshType.Sphere
+                clump(CF(q + V(0, w * 0.48, 0)), V(w * 0.75, w * 0.25, w * 0.6))
+            elseif i % 3 == 1 then
+                for k = 0, 13 do
+                    leafTri(CF(q + V(0, 0.3, 0)) * ANG(0, k * 0.9, 0) * ANG(rng:NextNumber(0.3, 1.2), 0, 0), 0.6, rng:NextNumber(1.3, 2.4), 0.1,
+                        rgb(40, 82, 58), Enum.Material.Grass)
+                end
+                clump(CF(q + V(0, 1.35, 0)), V(1.3, 0.4, 1.3))
+            else
+                clump(CF(q + V(0, 0.15, 0)) * ANG(0, rng:NextNumber(0, 6), 0), V(rng:NextNumber(3, 5), 0.9, rng:NextNumber(2, 3.5)))
+            end
+        end
+    end
+
+    -- kabut tipis di atas danau dan kunang-kunang di tepian
+    local function emitter(pos, size, props)
+        local h = part(size, CF(pos), Color3.new(), nil, nil, 1)
+        local e = Instance.new("ParticleEmitter")
+        for k, v in pairs(props) do e[k] = v end
+        e.Parent = h
+    end
+    for deg = 0, 315, 45 do
+        emitter(center + dirAt(deg) * (shore(deg) * 0.6) + V(0, 1.5, 0), V(16, 1, 16), {
+            Texture = SMOKE_TEX, Rate = 0.8, Lifetime = NumberRange.new(10, 14), Speed = NumberRange.new(0.2, 0.6),
+            Size = ns({0, 7}, {1, 13}), Transparency = ns({0, 1}, {0.3, 0.9}, {0.7, 0.9}, {1, 1}),
+            Color = ColorSequence.new(rgb(170, 195, 230)), LightInfluence = 0.6, SpreadAngle = Vector2.new(70, 70),
+        })
+        emitter(at(deg + 20, 9) + V(0, 3, 0), V(12, 3, 12), {
+            Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 1.5, Lifetime = NumberRange.new(4, 7),
+            Speed = NumberRange.new(0.3, 1), Size = ns({0, 0}, {0.5, 0.28}, {1, 0}), LightEmission = 1, LightInfluence = 0,
+            Color = ColorSequence.new(rgb(255, 214, 130)), SpreadAngle = Vector2.new(180, 180),
+        })
+    end
+
+    -- angin pada dahan (hanya pohon dekat kamera) dan lampu berkelip
+    local acc, clock, range = 0, 0, UIS.TouchEnabled and 45 or 90
+    on(RunService.Heartbeat, function(dt)
+        acc, clock = acc + dt, clock + dt
+        if acc < 0.05 then return end
+        acc = 0
+        local eye = workspace.CurrentCamera.CFrame.Position
+        local parts, cfs = {}, {}
+        for _, b in ipairs(S.Sway) do
+            if (b.pivot.Position - eye).Magnitude < range then
+                local m = b.pivot * ANG(math.sin(clock * 1.5 + b.phase) * 0.035, math.sin(clock * 0.9 + b.phase) * 0.02, 0)
+                for i, q in ipairs(b.parts) do
+                    parts[#parts + 1] = q
+                    cfs[#cfs + 1] = m * b.rel[i]
+                end
+            end
+        end
+        workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+        for i, q in ipairs(S.Twinkle) do q.Transparency = math.max(0, math.sin(clock * 2 + i * 1.7)) * 0.6 end
+    end)
+
     if S.Token ~= token then return end
     if skipped > 0 then warn("[DiiUi HUB] " .. skipped .. " dekorasi dilewati karena tidak ada tempat datar/kosong") end
 
@@ -4670,13 +4774,23 @@ local function buildVillage(token)
 end
 
 GraphicsPresets.TahunBaru = function()
+    S.Sway, S.Twinkle = {}, {}
+    local terrain = workspace.Terrain
+    for k, v in pairs({WaterColor = rgb(16, 46, 70), WaterReflectance = 1, WaterTransparency = 0.6, WaterWaveSize = 0.13, WaterWaveSpeed = 9}) do
+        pcall(function()
+            local old = terrain[k]
+            terrain[k] = v
+            S.Restore[#S.Restore + 1] = function() terrain[k] = old end
+        end)
+    end
+    setLight({EnvironmentDiffuseScale = 1, EnvironmentSpecularScale = 1, ShadowSoftness = 0.5})
     setLight({ClockTime = 0, Brightness = 1.6, GlobalShadows = true, ExposureCompensation = 0,
         FogStart = 160, FogEnd = 1200, FogColor = rgb(12, 18, 48),
         Ambient = rgb(105, 112, 145), OutdoorAmbient = rgb(128, 140, 180)})
     local a = getAtmo()
-    a.Density, a.Offset, a.Glare, a.Haze = 0.22, 0.05, 0, 0.8
-    a.Color, a.Decay = rgb(30, 40, 92), rgb(10, 14, 38)
-    addFx("ColorCorrectionEffect", "TahunBaru", {TintColor = rgb(228, 230, 255), Saturation = 0.1, Contrast = 0.1, Brightness = -0.02})
+    a.Density, a.Offset, a.Glare, a.Haze = 0.3, 0.1, 0, 1.6
+    a.Color, a.Decay = rgb(66, 92, 145), rgb(18, 28, 62)
+    addFx("ColorCorrectionEffect", "TahunBaru", {TintColor = rgb(214, 228, 255), Saturation = 0.04, Contrast = 0.14, Brightness = 0})
     -- bloom / sinar bawaan game dimatikan dulu supaya tidak silau (dipulihkan saat ganti grafik)
     for _, fx in ipairs(game:GetService("Lighting"):GetChildren()) do
         if (fx:IsA("BloomEffect") or fx:IsA("SunRaysEffect")) and fx.Enabled then
@@ -4684,7 +4798,7 @@ GraphicsPresets.TahunBaru = function()
             S.Restore[#S.Restore + 1] = function() fx.Enabled = true end
         end
     end
-    addFx("BloomEffect", "TahunBaruBloom", {Intensity = 0.2, Size = 18, Threshold = 1.7})
+    addFx("BloomEffect", "TahunBaruBloom", {Intensity = 0.4, Size = 24, Threshold = 1.5})
     setClouds(0, 0, rgb(40, 48, 90))
     applySnowGround()
     local white = ColorSequence.new(Color3.new(1, 1, 1))
@@ -4692,7 +4806,7 @@ GraphicsPresets.TahunBaru = function()
         return {Texture = texture, Rate = rate, Color = white, Size = NumberSequence.new(size),
             Transparency = ns({0, 1}, {0.1, 0.15}, {0.85, 0.15}, {1, 1}), Lifetime = NumberRange.new(9, 12),
             Speed = NumberRange.new(1.2, 2.4), SpreadAngle = Vector2.new(30, 30), Rotation = NumberRange.new(0, 360),
-            LightEmission = 0.4, LightInfluence = 0}
+            LightEmission = 0.4, LightInfluence = 0, Acceleration = V(0.7, -0.25, 0.3)}
     end
     startWeather({Size = V(100, 1, 100), Height = 22, Count = 1, Props = flake(SMOKE_TEX, 35, 0.16),
         Extra = {{Count = 1, Props = flake("rbxasset://textures/particles/sparkles_main.dds", 7, 0.7)}}})
