@@ -2674,6 +2674,7 @@ local function resetLighting()
     clearDiiEffects()
     if removeXmasDeco then pcall(removeXmasDeco) end
     if shared.DiiGtaCleanup then pcall(shared.DiiGtaCleanup) end
+    if shared.DiiWorldCleanup then pcall(shared.DiiWorldCleanup) end
     setLight(oldLighting)
     if atmoSaved and atmoSaved.inst and atmoSaved.inst.Parent then
         for _, k in ipairs(ATMO_PROPS) do pcall(function() atmoSaved.inst[k] = atmoSaved[k] end) end
@@ -3942,6 +3943,613 @@ GraphicsPresets.Salju = function()
     -- dekorasi boneka salju / rusa / beruang: default mati supaya tidak ramai
     if shared.DiiSaljuRamai then pcall(createXmasDeco) end
 end
+
+-- ===== DUNIA TAMBAHAN: Salju Siang, Hutan Amazon, Jurassic Era, Tahun Baru 2027 (hanya di layarmu) =====
+;(function()
+local V, CF, ANG, rgb = Vector3.new, CFrame.new, CFrame.Angles, Color3.fromRGB
+local ABOUT_YOU_ID = "74244279298033" -- sama dengan "About You" di daftar lagu script
+local S = {Conns = {}, Objs = {}, Restore = {}, Token = 0}
+local rng = Random.new()
+
+shared.DiiWorldCleanup = function()
+    S.Token = S.Token + 1
+    for _, c in ipairs(S.Conns) do pcall(function() c:Disconnect() end) end
+    for _, o in ipairs(S.Objs) do pcall(function() o:Destroy() end) end
+    for i = #S.Restore, 1, -1 do pcall(S.Restore[i]) end
+    S.Conns, S.Objs, S.Restore, S.Folder = {}, {}, {}, nil
+end
+local function on(sig, fn) S.Conns[#S.Conns + 1] = sig:Connect(fn) end
+local function own(o) S.Objs[#S.Objs + 1] = o return o end
+local function folder()
+    if not S.Folder then
+        S.Folder = own(Instance.new("Folder"))
+        S.Folder.Name = "DiiUi_World"
+        S.Folder.Parent = workspace
+    end
+    return S.Folder
+end
+local function info(title, text)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {Title = title, Text = text, Duration = 4})
+    end)
+end
+local function hero()
+    local ch = LP.Character
+    return ch and ch:FindFirstChild("HumanoidRootPart"), ch and ch:FindFirstChildOfClass("Humanoid")
+end
+
+local function part(size, cf, color, mat, shape, tr)
+    local p = Instance.new("Part")
+    p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+    if shape then p.Shape = shape end
+    p.Size, p.CFrame, p.Color = size, cf, color
+    p.Material = mat or Enum.Material.SmoothPlastic
+    p.Transparency = tr or 0
+    p.Parent = folder()
+    return p
+end
+local BALL, CYL, NEON, WOOD = Enum.PartType.Ball, Enum.PartType.Cylinder, Enum.Material.Neon, Enum.Material.WoodPlanks
+local function pillar(pos, h, d, color, mat) -- silinder berdiri, pos = dasar
+    return part(V(h, d, d), CF(pos + V(0, h / 2, 0)) * ANG(0, 0, math.rad(90)), color, mat, CYL)
+end
+local function glow(p, color, range, bright)
+    local l = Instance.new("PointLight")
+    l.Color, l.Range, l.Brightness = color, range, bright or 1.5
+    l.Parent = p
+end
+
+local function cast(x, y, z, water)
+    local skip = {folder()}
+    for _, p in ipairs(Players:GetPlayers()) do if p.Character then skip[#skip + 1] = p.Character end end
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.FilterDescendantsInstances = skip
+    rp.IgnoreWater = not water
+    return workspace:Raycast(V(x, y + 40, z), V(0, -250, 0), rp)
+end
+local function ground(v)
+    local hit = cast(v.X, v.Y, v.Z)
+    return V(v.X, hit and hit.Position.Y or (v.Y - 3), v.Z)
+end
+
+local function terrainSet(prop, val)
+    local t = workspace.Terrain
+    local ok, old = pcall(function() return t[prop] end)
+    if not ok then return end
+    pcall(function() t[prop] = val end)
+    S.Restore[#S.Restore + 1] = function() t[prop] = old end
+end
+local function terrainColor(mat, col)
+    local t = workspace.Terrain
+    local ok, old = pcall(function() return t:GetMaterialColor(mat) end)
+    if not ok then return end
+    pcall(function() t:SetMaterialColor(mat, col) end)
+    S.Restore[#S.Restore + 1] = function() t:SetMaterialColor(mat, old) end
+end
+
+---------------- MAKHLUK (dibuat dari Part, tanpa Asset ID) ----------------
+local function creature(scale)
+    return {s = scale, list = {}, parts = {}, cfs = {}, piv = {}}
+end
+local function add(c, group, size, pos, color, mat, rot)
+    local off = CF(pos * c.s) * (rot or CF())
+    local p = part(size * c.s, off, color, mat)
+    c.list[#c.list + 1] = {p = p, off = off, g = group}
+    c.parts[#c.parts + 1] = p
+    return p
+end
+local function pivot(c, group, pos) c.piv[group] = pos * c.s end
+local function pose(c, root, rots)
+    for i, e in ipairs(c.list) do
+        local r, pv = rots[e.g], c.piv[e.g]
+        if r and pv then
+            c.cfs[i] = root * CF(pv) * r * CF(-pv) * e.off
+        else
+            c.cfs[i] = root * e.off
+        end
+    end
+    workspace:BulkMoveTo(c.parts, c.cfs, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+local function makeDino(scale, skin, belly) -- menghadap -Z, telapak di y = 0
+    local c = creature(scale)
+    local dark = skin:Lerp(Color3.new(0, 0, 0), 0.35)
+    add(c, "body", V(5, 5, 9), V(0, 10, 0), skin)
+    add(c, "body", V(4, 1.5, 8), V(0, 7.4, 0), belly)
+    add(c, "body", V(3.4, 4, 3.4), V(0, 12, -5), skin, nil, ANG(math.rad(35), 0, 0))
+    add(c, "head", V(4, 3.4, 6), V(0, 14.6, -8), skin)
+    add(c, "head", V(3.2, 0.5, 4.5), V(0, 13, -8.8), rgb(120, 25, 25))
+    add(c, "jaw", V(3.4, 1.1, 5), V(0, 12.2, -8.4), dark)
+    for side = -1, 1, 2 do
+        add(c, "head", V(0.3, 0.6, 0.8), V(2.05 * side, 15.4, -9), rgb(255, 190, 30), NEON)
+        for k = 0, 2 do add(c, "head", V(0.35, 0.8, 0.35), V(1.3 * side, 12.6, -9.3 - k * 0.8), rgb(235, 230, 210)) end
+        local g = side < 0 and "legL" or "legR"
+        add(c, g, V(2.2, 5, 3), V(2.8 * side, 7, 1), dark)
+        add(c, g, V(1.6, 4.6, 1.8), V(2.8 * side, 2.8, 1.6), skin)
+        add(c, g, V(2.2, 1, 3.6), V(2.8 * side, 0.5, 0.4), dark)
+        pivot(c, g, V(0, 9, 1))
+        add(c, "body", V(0.8, 2.6, 0.9), V(2.8 * side, 9, -4), dark, nil, ANG(math.rad(40), 0, 0))
+    end
+    for k = 1, 4 do
+        local w = 4.2 - k * 0.8
+        add(c, "tail", V(w, w, 3.4), V(0, 10 - k * 0.3, 3.4 + k * 2.8), k % 2 == 0 and dark or skin)
+    end
+    for k = 0, 4 do add(c, "body", V(0.6, 1, 1), V(0, 12.9, -3 + k * 1.7), dark) end
+    pivot(c, "tail", V(0, 10, 4))
+    pivot(c, "jaw", V(0, 13, -6))
+    return c
+end
+local function poseDino(c, pos, dir, t, speed)
+    local sw = math.sin(t * speed)
+    pose(c, CFrame.lookAt(pos, pos + dir), {
+        legL = ANG(sw * 0.45, 0, 0), legR = ANG(-sw * 0.45, 0, 0),
+        tail = ANG(0, math.sin(t * speed * 0.5) * 0.25, 0),
+        jaw = ANG(-math.max(0, math.sin(t * 0.9)) * 0.45, 0, 0),
+    })
+end
+
+local function makeCroc()
+    local c = creature(1)
+    local skin, dark = rgb(62, 82, 44), rgb(40, 52, 30)
+    add(c, "body", V(2.6, 1.2, 6), V(0, 0, 0), skin)
+    add(c, "body", V(1.6, 0.8, 3.2), V(0, 0, -4.4), skin)
+    add(c, "jaw", V(1.5, 0.35, 3), V(0, -0.55, -4.3), dark)
+    pivot(c, "jaw", V(0, -0.4, -3))
+    for side = -1, 1, 2 do
+        add(c, "body", V(0.4, 0.4, 0.4), V(0.6 * side, 0.8, -3.2), rgb(255, 200, 40), NEON)
+        add(c, "body", V(1.6, 0.5, 0.7), V(1.8 * side, -0.4, -2), dark)
+        add(c, "body", V(1.6, 0.5, 0.7), V(1.8 * side, -0.4, 2), dark)
+    end
+    for k = 1, 3 do add(c, "tail", V(2.4 - k * 0.6, 0.9 - k * 0.15, 2), V(0, 0, 2.6 + k * 1.7), skin) end
+    for k = -2, 3 do add(c, "body", V(0.5, 0.45, 0.6), V(0, 0.75, k), dark) end
+    pivot(c, "tail", V(0, 0, 3))
+    return c
+end
+
+local function redFlash()
+    local sg = Instance.new("ScreenGui")
+    sg.IgnoreGuiInset, sg.ResetOnSpawn = true, false
+    local f = Instance.new("Frame")
+    f.Size = UDim2.fromScale(1, 1)
+    f.BackgroundColor3 = rgb(150, 0, 0)
+    f.BackgroundTransparency = 0.5
+    f.Active = false
+    f.Parent = sg
+    sg.Parent = LP:WaitForChild("PlayerGui")
+    game:GetService("Debris"):AddItem(sg, 0.7)
+end
+
+-- buaya: dicari titik air di sekitar pemain, berenang keliling, mengejar kalau kamu berenang
+local function spawnCrocs(count, title)
+    local list, scan, biteAt, drag = {}, 0, 0, 0
+    on(RunService.Heartbeat, function(dt)
+        local root, hum = hero()
+        if not (root and hum) then return end
+        local t = os.clock()
+        scan = scan - dt
+        if #list < count and scan <= 0 then
+            scan = 0.5
+            for _ = 1, 25 do
+                local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(25, 160)
+                local hit = cast(root.Position.X + math.cos(a) * r, root.Position.Y, root.Position.Z + math.sin(a) * r, true)
+                if hit and hit.Material == Enum.Material.Water then
+                    list[#list + 1] = {c = makeCroc(), home = hit.Position, pos = hit.Position, a = a}
+                    break
+                end
+            end
+        end
+        local swimming = hum:GetState() == Enum.HumanoidStateType.Swimming
+        for _, k in ipairs(list) do
+            k.a = k.a + dt * 0.45
+            local goal = k.home + V(math.cos(k.a) * 7, 0, math.sin(k.a) * 7)
+            local dist = (root.Position - k.pos).Magnitude
+            local chase = swimming and dist < 45
+            if chase then goal = V(root.Position.X, k.home.Y, root.Position.Z) end
+            local d = goal - k.pos
+            d = V(d.X, 0, d.Z)
+            if d.Magnitude > 0.2 then
+                k.dir = d.Unit
+                k.pos = k.pos + d.Unit * math.min(d.Magnitude, dt * (chase and 14 or 4))
+            end
+            local dir = k.dir or V(0, 0, -1)
+            pose(k.c, CFrame.lookAt(k.pos, k.pos + dir), {
+                tail = ANG(0, math.sin(t * 5 + k.a) * 0.4, 0),
+                jaw = ANG(chase and -math.abs(math.sin(t * 8)) * 0.6 or 0, 0, 0),
+            })
+            if chase and dist < 6 and t > biteAt then
+                biteAt, drag = t + 12, 1.6
+                redFlash()
+                info(title, "Kamu diterkam buaya di air!")
+                if shared.DiiBitaMati then hum.Health = 0 end
+            end
+        end
+        if drag > 0 then
+            drag = drag - dt
+            root.AssemblyLinearVelocity = V(0, -16, 0)
+        end
+    end)
+end
+
+local function sound(id, vol)
+    local s = own(Instance.new("Sound"))
+    s.Name = "DiiUiWorldMusic"
+    s.SoundId = "rbxassetid://" .. id
+    s.Looped, s.Volume = true, vol
+    s.Parent = game:GetService("SoundService")
+    s:Play()
+    return s
+end
+
+---------------- SALJU SIANG (seperti video 1: pohon natal, kado, rusa, boneka salju) ----------------
+GraphicsPresets.SaljuSiang = function()
+    setLight({ClockTime = 13, Brightness = 2.2, GlobalShadows = true, ExposureCompensation = 0.15,
+        FogStart = 30, FogEnd = 650, FogColor = Color3.fromRGB(215, 225, 238),
+        Ambient = Color3.fromRGB(110, 125, 150), OutdoorAmbient = Color3.fromRGB(150, 165, 190)})
+    local a = getAtmo()
+    a.Density, a.Offset, a.Glare, a.Haze = 0.4, 0.15, 0, 1.8
+    a.Color = Color3.fromRGB(225, 233, 245)
+    a.Decay = Color3.fromRGB(180, 195, 215)
+    addFx("ColorCorrectionEffect", "Salju", {TintColor = Color3.fromRGB(225, 236, 255),
+        Saturation = -0.25, Contrast = 0.08, Brightness = 0.05})
+    addFx("BloomEffect", "SaljuBloom", {Intensity = 0.35, Size = 28, Threshold = 1.1})
+    setClouds(0.85, 0.7, Color3.fromRGB(235, 240, 248))
+    applySnowGround()
+    addFx("DepthOfFieldEffect", "SaljuDOF", {FarIntensity = 0.1, FocusDistance = 60, InFocusRadius = 90, NearIntensity = 0})
+    addFx("SunRaysEffect", "SaljuRays", {Intensity = 0.06, Spread = 0.8})
+    -- salju HD berlapis: butiran halus rapat + kepingan besar lembut (bokeh) + butiran jauh yang jatuh cepat
+    startWeather({Sound = {"snow", 0.8}, Size = Vector3.new(90, 1, 90), Height = 24, Count = 2, Props = {
+        Texture = SMOKE_TEX, Rate = 230,
+        Color = ColorSequence.new(Color3.new(1, 1, 1)),
+        Size = ns({0, 0.13}, {1, 0.19}),
+        Transparency = ns({0, 1}, {0.08, 0.12}, {0.88, 0.2}, {1, 1}),
+        Lifetime = NumberRange.new(8, 11), Speed = NumberRange.new(1.5, 3),
+        SpreadAngle = Vector2.new(35, 35), Acceleration = Vector3.new(1.0, -1.3, 0.35),
+        Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-60, 60),
+        LightInfluence = 0.35, LightEmission = 0.25,
+    }, Extra = {
+        {Count = 1, Props = {
+            Texture = SMOKE_TEX, Rate = 22,
+            Color = ColorSequence.new(Color3.new(1, 1, 1)),
+            Size = ns({0, 0.5}, {1, 0.85}),
+            Transparency = ns({0, 1}, {0.1, 0.55}, {0.85, 0.6}, {1, 1}),
+            Lifetime = NumberRange.new(6, 9), Speed = NumberRange.new(0.8, 1.8),
+            SpreadAngle = Vector2.new(40, 40), Acceleration = Vector3.new(0.8, -0.9, 0.3),
+            Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-25, 25),
+            LightInfluence = 0.1, LightEmission = 0.6,
+        }},
+        {Count = 1, Props = {
+            Texture = SMOKE_TEX, Rate = 120,
+            Color = ColorSequence.new(Color3.new(1, 1, 1)),
+            Size = NumberSequence.new(0.09),
+            Transparency = ns({0, 1}, {0.1, 0.3}, {0.9, 0.3}, {1, 1}),
+            Lifetime = NumberRange.new(5, 7), Speed = NumberRange.new(3, 5),
+            SpreadAngle = Vector2.new(20, 20), Acceleration = Vector3.new(1.6, -2.4, 0.5),
+            LightInfluence = 0.3, LightEmission = 0.3,
+        }},
+    }})
+    pcall(createXmasDeco)
+    -- daftar emitter untuk efek angin (diperbarui tiap frame oleh dekorasi Natal)
+    pcall(function()
+        local list = {}
+        if weather.Part then
+            for _, e in ipairs(weather.Part:GetChildren()) do
+                if e:IsA("ParticleEmitter") then
+                    local big = e.Size.Keypoints[1].Value > 0.3
+                    list[#list + 1] = {E = e, A = e.Acceleration, K = big and 1.2 or 0.7}
+                end
+            end
+        end
+        XmasDeco.Emitters = list
+    end)
+end
+
+---------------- HUTAN AMAZON ----------------
+GraphicsPresets.HutanAmazon = function()
+    setLight({ClockTime = 15.2, Brightness = 2.4, GlobalShadows = true, ExposureCompensation = -0.05,
+        FogStart = 80, FogEnd = 900, FogColor = rgb(70, 125, 110),
+        Ambient = rgb(60, 90, 70), OutdoorAmbient = rgb(100, 130, 105)})
+    local a = getAtmo()
+    a.Density, a.Offset, a.Glare, a.Haze = 0.3, 0.1, 0.2, 1.5
+    a.Color, a.Decay = rgb(120, 175, 160), rgb(40, 80, 60)
+    addFx("ColorCorrectionEffect", "Amazon", {TintColor = rgb(225, 250, 220), Saturation = 0.3, Contrast = 0.18})
+    addFx("SunRaysEffect", "AmazonRays", {Intensity = 0.18, Spread = 0.9})
+    addFx("BloomEffect", "AmazonBloom", {Intensity = 0.4, Size = 20, Threshold = 1})
+    terrainSet("Decoration", true)
+    terrainSet("WaterColor", rgb(48, 92, 62))
+    terrainSet("WaterTransparency", 0.45)
+    terrainSet("WaterReflectance", 0.8)
+    terrainSet("WaterWaveSize", 0.12)
+    terrainColor(Enum.Material.Grass, rgb(48, 118, 42))
+    terrainColor(Enum.Material.LeafyGrass, rgb(38, 100, 40))
+    startWeather({Size = V(80, 14, 80), Height = 6, Count = 1, Props = {
+        Texture = SMOKE_TEX, Rate = 14, Color = ColorSequence.new(rgb(210, 255, 150)),
+        Size = NumberSequence.new(0.12), Transparency = ns({0, 1}, {0.2, 0.2}, {0.8, 0.2}, {1, 1}),
+        Lifetime = NumberRange.new(5, 8), Speed = NumberRange.new(0.3, 1.2),
+        SpreadAngle = Vector2.new(180, 180), LightEmission = 1, LightInfluence = 0,
+    }})
+    local root = hero()
+    if root then
+        for _ = 1, 30 do -- pakis
+            local p = ground(root.Position + V(rng:NextNumber(-90, 90), 0, rng:NextNumber(-90, 90)))
+            for k = 1, 5 do
+                part(V(0.5, 0.15, 4), CF(p + V(0, 1, 0)) * ANG(0, k * 1.26, 0) * ANG(math.rad(28), 0, 0) * CF(0, 0, -1.8),
+                    rgb(40, rng:NextInteger(100, 140), 45), Enum.Material.Grass)
+            end
+        end
+    end
+    spawnCrocs(4, "Hutan Amazon")
+end
+
+---------------- JURASSIC ERA ----------------
+GraphicsPresets.Jurassic = function()
+    setLight({ClockTime = 17.3, Brightness = 1.3, GlobalShadows = true, ExposureCompensation = -0.15,
+        FogStart = 30, FogEnd = 550, FogColor = rgb(52, 92, 82),
+        Ambient = rgb(50, 75, 68), OutdoorAmbient = rgb(75, 108, 96)})
+    local a = getAtmo()
+    a.Density, a.Offset, a.Glare, a.Haze = 0.4, 0.1, 0, 2
+    a.Color, a.Decay = rgb(90, 135, 118), rgb(35, 60, 52)
+    addFx("ColorCorrectionEffect", "Jurassic", {TintColor = rgb(195, 232, 212), Saturation = -0.05, Contrast = 0.2})
+    setClouds(0.85, 0.75, rgb(95, 115, 112))
+    terrainSet("Decoration", true)
+    terrainSet("WaterColor", rgb(20, 70, 62))
+    terrainColor(Enum.Material.Grass, rgb(38, 82, 36))
+    startWeather({Sound = {"rain", 0.5}, Size = V(70, 1, 70), Height = 22, Count = 2, Props = rainProps(60, 50, 65, 0.3, 0.6)})
+    local root = hero()
+    if not root then return end
+    local look = workspace.CurrentCamera.CFrame.LookVector
+    look = V(look.X, 0, look.Z)
+    if look.Magnitude < 0.1 then look = V(0, 0, -1) end
+    local center = root.Position + look.Unit * 130
+    local rex = {c = makeDino(4.6, rgb(92, 84, 52), rgb(160, 140, 95)), a = 0, y = ground(center).Y}
+    local small, fly = {}, {}
+    local skins = {rgb(70, 110, 60), rgb(130, 90, 50), rgb(90, 90, 100)}
+    for i = 1, 11 do
+        local p = ground(center + V(rng:NextNumber(-90, 90), 0, rng:NextNumber(-90, 90)))
+        small[i] = {c = makeDino(rng:NextNumber(0.28, 0.4), skins[i % 3 + 1], rgb(180, 165, 120)), pos = p, goal = p, dir = V(0, 0, -1)}
+    end
+    for i = 1, 6 do
+        local c = creature(1.5)
+        local skin = rgb(95, 75, 62)
+        add(c, "body", V(1.4, 1.2, 4), V(0, 0, 0), skin)
+        add(c, "body", V(0.8, 0.8, 3), V(0, 0.4, -3), skin)
+        add(c, "body", V(0.3, 1, 2), V(0, 1.1, -1.8), rgb(160, 70, 50))
+        add(c, "wingL", V(7, 0.2, 2.4), V(-4, 0, 0), skin)
+        add(c, "wingR", V(7, 0.2, 2.4), V(4, 0, 0), skin)
+        pivot(c, "wingL", V(-0.6, 0, 0))
+        pivot(c, "wingR", V(0.6, 0, 0))
+        fly[i] = {c = c, a = i * 1.05, r = rng:NextNumber(45, 100), h = rng:NextNumber(55, 90)}
+    end
+    spawnCrocs(4, "Jurassic Era")
+    local tick_, roarAt = 0, 0
+    on(RunService.Heartbeat, function(dt)
+        local t = os.clock()
+        local hr, hum = hero()
+        tick_ = tick_ + dt
+        local refresh = tick_ > 0.25
+        if refresh then tick_ = 0 end
+        rex.a = rex.a + dt * 0.09
+        local rp = center + V(math.cos(rex.a) * 60, 0, math.sin(rex.a) * 60)
+        if refresh then rex.goalY = ground(V(rp.X, rex.y + 10, rp.Z)).Y end
+        rex.y = rex.y + ((rex.goalY or rex.y) - rex.y) * math.min(1, dt * 3)
+        rp = V(rp.X, rex.y, rp.Z)
+        poseDino(rex.c, rp, V(-math.sin(rex.a), 0, math.cos(rex.a)), t, 2.2)
+        if hr and hum and t > roarAt and V(hr.Position.X - rp.X, 0, hr.Position.Z - rp.Z).Magnitude < 24 then
+            roarAt = t + 10
+            redFlash()
+            info("Jurassic Era", "Kamu diterjang T-Rex!")
+            local away = V(hr.Position.X - rp.X, 0, hr.Position.Z - rp.Z)
+            hr.AssemblyLinearVelocity = (away.Magnitude > 0.1 and away.Unit * 70 or V(70, 0, 0)) + V(0, 60, 0)
+            if shared.DiiBitaMati then hum.Health = 0 end
+        end
+        for _, d in ipairs(small) do
+            local to = V(d.goal.X - d.pos.X, 0, d.goal.Z - d.pos.Z)
+            if to.Magnitude < 2 then
+                d.goal = center + V(rng:NextNumber(-90, 90), 0, rng:NextNumber(-90, 90))
+            else
+                d.dir = to.Unit
+                d.pos = d.pos + d.dir * dt * 9
+                if refresh then d.pos = ground(d.pos + V(0, 4, 0)) end
+            end
+            poseDino(d.c, d.pos, d.dir, t, 9)
+        end
+        for _, f in ipairs(fly) do
+            f.a = f.a + dt * 0.35
+            local p = center + V(math.cos(f.a) * f.r, f.h, math.sin(f.a) * f.r)
+            local flap = math.sin(t * 5 + f.a * 3) * 0.6
+            pose(f.c, CFrame.lookAt(p, p + V(-math.sin(f.a), 0, math.cos(f.a))), {wingL = ANG(0, 0, -flap), wingR = ANG(0, 0, flap)})
+        end
+    end)
+    info("Jurassic Era", "1 T-Rex raksasa + 11 dino kecil + 4 buaya + 6 pterodactyl")
+end
+
+---------------- TAHUN BARU 2027 (DiiHub) ----------------
+local function text(parent, str, color, size, pos, dim)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Text, l.TextColor3, l.Font, l.TextSize = str, color, Enum.Font.GothamBlack, size
+    l.TextStrokeTransparency = 0.4
+    l.Position, l.Size = pos, dim
+    l.Parent = parent
+    return l
+end
+
+local function cinematic(center, base)
+    local cam = workspace.CurrentCamera
+    local sg = own(Instance.new("ScreenGui"))
+    sg.IgnoreGuiInset, sg.ResetOnSpawn = true, false
+    local bars = {}
+    for i = 0, 1 do
+        local f = Instance.new("Frame")
+        f.BackgroundColor3, f.BorderSizePixel = Color3.new(0, 0, 0), 0
+        f.Size, f.Position = UDim2.fromScale(1, 0.11), UDim2.fromScale(0, i * 0.89)
+        f.Parent = sg
+        bars[#bars + 1] = f
+    end
+    local skip = Instance.new("TextButton")
+    skip.Size, skip.Position = UDim2.fromOffset(110, 30), UDim2.new(1, -125, 0.89, -38)
+    skip.BackgroundTransparency, skip.BackgroundColor3 = 0.4, Color3.new(0, 0, 0)
+    skip.TextColor3, skip.Font, skip.TextSize = Color3.new(1, 1, 1), Enum.Font.GothamBold, 13
+    skip.Parent = sg
+    sg.Parent = LP:WaitForChild("PlayerGui")
+    local oldType, t, done, conn = cam.CameraType, 0, false, nil
+    local function finish()
+        if done then return end
+        done = true
+        if conn then conn:Disconnect() end
+        cam.CameraType = oldType
+        for _, f in ipairs(bars) do f:Destroy() end
+        skip:Destroy()
+    end
+    S.Restore[#S.Restore + 1] = finish
+    skip.MouseButton1Click:Connect(finish)
+    cam.CameraType = Enum.CameraType.Scriptable
+    conn = RunService.RenderStepped:Connect(function(dt)
+        t = t + dt
+        if t >= 24 then finish() return end
+        local shot = math.floor(t / 6)
+        local ang = shot * 1.9 + t * 0.09
+        local r = ({75, 48, 62, 95})[shot + 1]
+        local h = ({18, 10, 30, 42})[shot + 1]
+        cam.CFrame = CFrame.lookAt(center + base:VectorToWorldSpace(V(math.sin(ang) * r, h, math.cos(ang) * r)), center + V(0, 6, 0))
+        skip.Text = "Lewati (" .. math.ceil(24 - t) .. "s)"
+    end)
+    S.Conns[#S.Conns + 1] = conn
+    local title = text(sg, "HAPPY NEW YEAR 2027", rgb(140, 235, 255), 30, UDim2.fromScale(0, 0.3), UDim2.fromScale(1, 0.08))
+    local sub = text(sg, "DiiHub • Malam Tahun Baru", rgb(255, 170, 230), 15, UDim2.fromScale(0, 0.38), UDim2.fromScale(1, 0.04))
+    local token = S.Token
+    task.delay(9, function()
+        if S.Token == token then title:Destroy() sub:Destroy() end
+    end)
+end
+
+GraphicsPresets.TahunBaru = function()
+    setLight({ClockTime = 0, Brightness = 1.8, GlobalShadows = true, ExposureCompensation = 0.1,
+        FogStart = 120, FogEnd = 1100, FogColor = rgb(20, 24, 60),
+        Ambient = rgb(75, 72, 125), OutdoorAmbient = rgb(90, 95, 150)})
+    local a = getAtmo()
+    a.Density, a.Offset, a.Glare, a.Haze = 0.25, 0.1, 0, 1
+    a.Color, a.Decay = rgb(42, 45, 100), rgb(16, 16, 48)
+    addFx("ColorCorrectionEffect", "TahunBaru", {TintColor = rgb(232, 226, 255), Saturation = 0.15, Contrast = 0.14})
+    addFx("BloomEffect", "TahunBaruBloom", {Intensity = 0.85, Size = 32, Threshold = 0.95})
+    setClouds(0, 0, rgb(50, 55, 100))
+    applySnowGround()
+    startWeather({Size = V(100, 1, 100), Height = 22, Count = 1, Props = {
+        Texture = SMOKE_TEX, Rate = 30, Color = ColorSequence.new(Color3.new(1, 1, 1)),
+        Size = NumberSequence.new(0.16), Transparency = ns({0, 1}, {0.1, 0.1}, {0.85, 0.1}, {1, 1}),
+        Lifetime = NumberRange.new(9, 12), Speed = NumberRange.new(1.2, 2.4),
+        SpreadAngle = Vector2.new(30, 30), LightEmission = 0.6, LightInfluence = 0,
+    }})
+    sound(ABOUT_YOU_ID, 0.7)
+    local root = hero()
+    if not root then return end
+    local look = workspace.CurrentCamera.CFrame.LookVector
+    look = V(look.X, 0, look.Z)
+    if look.Magnitude < 0.1 then look = V(0, 0, -1) end
+    local base = CFrame.lookAt(root.Position, root.Position + look.Unit)
+    local function at(x, z) return ground(base:PointToWorldSpace(V(x, 0, z))) end
+    local function face(p) return CFrame.lookAt(p, V(root.Position.X, p.Y, root.Position.Z)) end
+
+    -- gerbang lengkung neon ungu-toska
+    local gp = at(0, -34)
+    local g = face(gp)
+    local prev
+    for i = 0, 12 do
+        local an = math.pi * i / 12
+        local p = g:PointToWorldSpace(V(math.cos(an) * 11, 7 + math.sin(an) * 7, 0))
+        if i == 0 or i == 12 then pillar(p - V(0, 7, 0), 7, 1.1, rgb(180, 90, 255), NEON) end
+        if prev then
+            part(V(0.9, 0.9, (p - prev).Magnitude + 0.4), CFrame.lookAt((p + prev) / 2, p), (i % 2 == 0) and rgb(180, 90, 255) or rgb(60, 230, 215), NEON)
+        end
+        prev = p
+    end
+    local sign = part(V(1, 1, 1), CF(gp + V(0, 17, 0)), Color3.new(), nil, nil, 1)
+    local bb = Instance.new("BillboardGui")
+    bb.Size, bb.MaxDistance = UDim2.fromScale(26, 6), 500
+    bb.Parent = sign
+    text(bb, "WELCOME 2027", rgb(150, 240, 255), 14, UDim2.new(), UDim2.fromScale(1, 0.65)).TextScaled = true
+    text(bb, "DiiHub", rgb(255, 160, 225), 14, UDim2.fromScale(0, 0.65), UDim2.fromScale(1, 0.35)).TextScaled = true
+
+    -- lapak pasar malam beratap toska-putih
+    for i = -1, 1 do
+        local p = at(28, i * 9 - 8)
+        local c = face(p)
+        part(V(7, 3, 2.5), c * CF(0, 1.5, 0), rgb(125, 75, 45), WOOD)
+        for _, x in ipairs({-3.3, 3.3}) do part(V(0.35, 7, 0.35), c * CF(x, 3.5, 1), rgb(95, 60, 40), WOOD) end
+        for k = -3, 3 do
+            part(V(1.1, 0.3, 4.5), c * CF(k * 1.1, 7, 0) * ANG(math.rad(-12), 0, 0), (k % 2 == 0) and rgb(40, 165, 165) or rgb(240, 240, 245))
+        end
+        glow(part(V(0.7, 0.7, 0.7), c * CF(0, 5.8, 0), rgb(255, 200, 120), NEON, BALL), rgb(255, 190, 110), 16, 2)
+    end
+    -- meja & kursi
+    for i = 1, 4 do
+        local p = at(19 + (i % 2) * 6, 4 + i * 4)
+        pillar(p, 2, 0.4, rgb(60, 45, 40))
+        part(V(0.3, 3.2, 3.2), CF(p + V(0, 2.1, 0)) * ANG(0, 0, math.rad(90)), rgb(180, 120, 60), WOOD, CYL)
+        for s = -1, 1, 2 do part(V(1.3, 1.3, 1.3), CF(p + V(2.4 * s, 0.65, 0)), rgb(130, 80, 50), WOOD) end
+        glow(part(V(0.5, 0.5, 0.5), CF(p + V(0, 2.6, 0)), rgb(255, 215, 130), NEON, BALL), rgb(255, 200, 120), 9)
+    end
+    -- air mancur bercahaya
+    local f = at(-26, -14)
+    for i, d in ipairs({11, 7, 3.5}) do
+        pillar(f + V(0, (i - 1) * 2, 0), 1.2, d, rgb(225, 235, 250), Enum.Material.Marble)
+        pillar(f + V(0, (i - 1) * 2 + 1.2, 0), 0.2, d - 0.8, rgb(120, 220, 255), NEON)
+    end
+    local top = part(V(1, 1, 1), CF(f + V(0, 7, 0)), rgb(150, 230, 255), NEON, BALL)
+    glow(top, rgb(130, 215, 255), 26, 2)
+    -- sakura bercahaya (merah muda & lavender)
+    for i, off in ipairs({{-38, -30}, {-48, -18}, {-36, -2}, {40, -34}}) do
+        local p = at(off[1], off[2])
+        local col = (i % 2 == 0) and rgb(205, 170, 255) or rgb(255, 170, 205)
+        pillar(p, 10, 1.8, rgb(90, 55, 45), Enum.Material.Wood)
+        for _ = 1, 9 do
+            local d = rng:NextNumber(5, 8)
+            part(V(d, d, d), CF(p + V(rng:NextNumber(-5, 5), rng:NextNumber(9, 15), rng:NextNumber(-5, 5))), col, NEON, BALL, 0.55)
+        end
+        glow(part(V(1, 1, 1), CF(p + V(0, 10, 0)), col, nil, nil, 1), col, 22)
+    end
+    -- pohon natal
+    for _, off in ipairs({{-16, -30}, {16, -30}, {-30, 16}, {36, 12}, {-12, 30}, {14, 34}}) do
+        local p = at(off[1], off[2])
+        pillar(p, 2, 1, rgb(90, 60, 40), Enum.Material.Wood)
+        for k = 0, 4 do pillar(p + V(0, 2 + k * 1.3, 0), 1, 6.5 - k * 1.25, rgb(30, 95, 60), Enum.Material.Grass) end
+        glow(part(V(1, 1, 1), CF(p + V(0, 9, 0)), rgb(150, 240, 255), NEON, BALL), rgb(160, 230, 255), 12)
+    end
+    -- pagar berlampu
+    for i = 0, 17 do
+        for _, x in ipairs({-9, 9}) do
+            local p = at(x, -40 - i * 3)
+            part(V(0.4, 2.4, 0.4), CF(p + V(0, 1.2, 0)), rgb(115, 75, 45), WOOD)
+            if i % 2 == 0 then part(V(0.6, 0.6, 0.6), CF(p + V(0, 2.7, 0)), rgb(255, 225, 140), NEON, BALL) end
+        end
+    end
+    -- kembang api
+    local hosts = {}
+    for i = 1, 3 do
+        local h = part(V(1, 1, 1), CF(gp), Color3.new(), nil, nil, 1)
+        local e = Instance.new("ParticleEmitter")
+        e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        e.Rate, e.Lifetime, e.Speed = 0, NumberRange.new(1.4, 2.2), NumberRange.new(18, 34)
+        e.SpreadAngle, e.Drag, e.Acceleration = Vector2.new(180, 180), 1.5, V(0, -9, 0)
+        e.Size, e.LightEmission, e.LightInfluence = ns({0, 1.6}, {1, 0.2}), 1, 0
+        e.Parent = h
+        hosts[i] = {p = h, e = e}
+    end
+    local cols = {rgb(255, 90, 160), rgb(90, 230, 255), rgb(255, 215, 90), rgb(180, 120, 255), rgb(120, 255, 150)}
+    local wait_, n = 0, 0
+    on(RunService.Heartbeat, function(dt)
+        wait_ = wait_ - dt
+        if wait_ > 0 then return end
+        wait_ = rng:NextNumber(0.6, 1.5)
+        n = n % 3 + 1
+        hosts[n].p.CFrame = CF(base:PointToWorldSpace(V(rng:NextNumber(-60, 60), rng:NextNumber(45, 75), rng:NextNumber(-110, -50))))
+        hosts[n].e.Color = ColorSequence.new(cols[rng:NextInteger(1, #cols)])
+        hosts[n].e:Emit(UIS.TouchEnabled and 45 or 90)
+    end)
+    cinematic(gp, g)
+    info("DiiHub", "Selamat Tahun Baru 2027!")
+end
+Gui.Destroying:Connect(shared.DiiWorldCleanup)
+end)()
 
 -- Kemarau: terik, kering, berdebu, langit hampir tanpa awan
 GraphicsPresets.Kemarau = function()
@@ -6018,6 +6626,13 @@ local function graphicsTab()
     Inv.ToggleButton("⛄  Dekorasi Salju (boneka, rusa)", function() return shared.DiiSaljuRamai == true end, function()
         shared.DiiSaljuRamai = not shared.DiiSaljuRamai
         preset("Salju")
+    end)
+    button("☃  Salju Siang (kado, rusa, boneka salju)", function() preset("SaljuSiang") notify("Salju Siang aktif") end)
+    button("🌴  Hutan Amazon (buaya di air)", function() preset("HutanAmazon") notify("Hutan Amazon aktif") end)
+    button("🦖  Jurassic Era (T-Rex + dino)", function() preset("Jurassic") notify("Jurassic Era aktif") end)
+    button("🎆  Tahun Baru 2027 DiiHub", function() preset("TahunBaru") notify("Tahun Baru 2027 aktif") end)
+    Inv.ToggleButton("💀  Serangan buaya / T-Rex mematikan", function() return shared.DiiBitaMati == true end, function()
+        shared.DiiBitaMati = not shared.DiiBitaMati
     end)
     button("☀  Kemarau", function() preset("Kemarau") notify("Kemarau aktif") end)
     button("🌦  Hujan Gerimis", function() preset("Gerimis") notify("Hujan gerimis aktif") end)
