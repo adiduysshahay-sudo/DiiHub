@@ -25581,13 +25581,7 @@ Inv.gfx4Tab = function()
     end)
 end
 
--- pulihkan grafik V4 terakhir (kalau auto save aktif dan tidak ada preset lama yang dipakai)
-task.delay(6, function()
-    local ps = PSdata()
-    if ps and ps.Data.enabled and ps.Data.gfx4 and not ps.Data.preset and P[ps.Data.gfx4] and not G.Name then
-        G.Apply(ps.Data.gfx4)
-    end
-end)
+-- grafik V4 tidak dipulihkan otomatis
 end)()
 
 --==================================================
@@ -28123,7 +28117,7 @@ shared.DiiSched = SC
 task.spawn(function()
     task.wait(9)
     local d = PS() and PS().Data and PS().Data.sched
-    if type(d) == "table" and d.on then SC.Start() end
+    -- jadwal grafik tidak dinyalakan otomatis
     while Gui.Parent do
         task.wait(20)
         scTick(false)
@@ -32088,9 +32082,7 @@ task.spawn(function()
     pcall(PS.Replay)
     ActiveTab = prev or homeTab
     pcall(ActiveTab)
-    if PS.Data.preset then
-        pcall(preset, PS.Data.preset)
-    end
+    -- grafik TIDAK dinyalakan otomatis; pilih sendiri lewat menu
     pcall(Inv.RestoreAnim)
 end)
 
