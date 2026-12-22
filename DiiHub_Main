@@ -4866,6 +4866,45 @@ local function buildVillage(token)
             skip[#skip + 1] = h.Instance
         end
     end
+    local mapBoxes = {}
+    local function extents(cf, size)
+        local r, u, l, h = cf.RightVector, cf.UpVector, cf.LookVector, size / 2
+        return cf.Position, V(math.abs(r.X) * h.X + math.abs(u.X) * h.Y + math.abs(l.X) * h.Z,
+            math.abs(r.Y) * h.X + math.abs(u.Y) * h.Y + math.abs(l.Y) * h.Z,
+            math.abs(r.Z) * h.X + math.abs(u.Z) * h.Y + math.abs(l.Z) * h.Z)
+    end
+    do
+        local chars = {}
+        for _, pl in ipairs(Players:GetPlayers()) do if pl.Character then chars[pl.Character] = true end end
+        for i, o in ipairs(workspace:GetDescendants()) do
+            if o:IsA("BasePart") and o ~= workspace.Terrain and o.Transparency < 0.95
+                and o.Size.X < 200 and o.Size.Z < 200 then
+                local ours, up = false, o.Parent
+                while up and up ~= workspace do
+                    if chars[up] or up.Name:sub(1, 6) == "DiiUi_" then ours = true break end
+                    up = up.Parent
+                end
+                if not ours then
+                    local pos, half = extents(o.CFrame, o.Size)
+                    if (V(pos.X, 0, pos.Z) - V(center.X, 0, center.Z)).Magnitude < 450 then
+                        mapBoxes[#mapBoxes + 1] = {pos, half}
+                    end
+                end
+            end
+            if i % 4000 == 0 then
+                task.wait()
+                if S.Token ~= token then return end
+            end
+        end
+    end
+    local function busy(cf, size)
+        local p, h = extents(cf, size)
+        for _, b in ipairs(mapBoxes) do
+            local d, e = b[1] - p, b[2] + h
+            if math.abs(d.X) < e.X and math.abs(d.Y) < e.Y and math.abs(d.Z) < e.Z then return true end
+        end
+        return false
+    end
     -- cf = posisi awal; hx/hz = setengah lebar/panjang; oz = geser pusat tapak; tol = beda tinggi maks
     local function measure(cf, hx, hz, oz, height, tol)
         local mid = cf * CF(0, 0, oz)
@@ -4884,12 +4923,7 @@ local function buildVillage(token)
                 if high - low > tol then return nil end
             end
         end
-        local op = OverlapParams.new()
-        op.FilterType, op.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, ignoreList()
-        local boxCF = CF(mid.X, high + 0.8 + height / 2, mid.Z) * mid.Rotation
-        for _, o in ipairs(workspace:GetPartBoundsInBox(boxCF, V(hx * 2 + 5, height, hz * 2 + 5), op)) do
-            if o ~= workspace.Terrain and o.Transparency < 0.95 then return nil end
-        end
+        if busy(CF(mid.X, high + 0.8 + height / 2, mid.Z) * mid.Rotation, V(hx * 2 + 5, height, hz * 2 + 5)) then return nil end
         return low, high, V(mid.X, 0, mid.Z), radius
     end
     local function spot(cf, hx, hz, oz, height, tol, search)
@@ -4920,14 +4954,6 @@ local function buildVillage(token)
         local p = center + dirAt(deg) * (shore(deg) + 1.5)
         taken[#taken + 1] = {V(p.X, 0, p.Z), 1.5}
     end
-    local function busy(cf, size)
-        local op = OverlapParams.new()
-        op.FilterType, op.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, ignoreList()
-        for _, o in ipairs(workspace:GetPartBoundsInBox(cf, size, op)) do
-            if o ~= workspace.Terrain and o.Transparency < 0.95 and o.Size.X < 200 and o.Size.Z < 200 then return true end
-        end
-        return false
-    end
     local function apart(a, b) return math.abs((a - b + 180) % 360 - 180) end
     local gateDeg, dockDeg, gazeboDeg
     for _, d in ipairs({0, 12, 348, 24, 336, 36, 324, 48, 312}) do
@@ -4938,7 +4964,8 @@ local function buildVillage(token)
         if apart(d, gateDeg or 0) > 25 and not busy(cf * CF(0, 4, -8), V(15, 8, 30)) then dockDeg = d break end
     end
     if hasLake then
-        for _, d in ipairs({100, 80, 118, 60, 195, 215, 175, 235, 260, 300, 45, 320}) do
+        for step = 0, 35 do
+            local d = (100 + step * 10) % 360
             local dir, sh = dirAt(d), shore(d)
             local g = center + dir * (sh - 9)
             local water = true
@@ -4948,7 +4975,7 @@ local function buildVillage(token)
             local mid = center + dir * (sh + 1)
             local bridge = CFrame.lookAt(V(mid.X, center.Y + 4, mid.Z), V(center.X, center.Y + 4, center.Z))
             if water and apart(d, gateDeg or 0) > 25 and apart(d, dockDeg or 138) > 25
-                and not busy(CF(g.X, center.Y + 6, g.Z), V(19, 12, 19)) and not busy(bridge, V(7, 6, 12)) then
+                and not busy(CF(g.X, center.Y + 5, g.Z), V(28, 18, 28)) and not busy(bridge, V(7, 6, 12)) then
                 gazeboDeg = d
                 break
             end
@@ -5676,7 +5703,7 @@ local function buildVillage(token)
         {w(0, 16, 20), w(0, 70, 55), mid, mid},                              -- penutup
     })
     info("Pohon", frond and "Mode MeshPart HD aktif" or "Mesh ditolak game: pakai pohon cadangan")
-    info("DiiHub", hasLake and "Selamat Tahun Baru 2027!" or "Danau tidak ditemukan, dipasang di dekat spawn")
+    info("DiiHub", hasLake and "Selamat Tahun Baru 2027! (anti-tabrak v2)" or "Danau tidak ditemukan, dipasang di dekat spawn")
 end
 
 GraphicsPresets.TahunBaru = function()
