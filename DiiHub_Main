@@ -3512,6 +3512,116 @@ XmasDeco.Zoo = (function()
         poseAnimal(a, t)
     end
 
+    ---------------- POHON NATAL RAKSASA + SEBARAN SELURUH MAP ----------------
+    local function buildGiantTree()
+        local m = newModel("GiantXmasTree")
+        local H, R = 150, 48
+        local gold, red = rgb(255, 196, 60), rgb(200, 25, 40)
+        local function ball(name, d, pos, col, mat) return sp(m, "ball", name, Vector3.new(d, d, d), CFrame.new(pos), col, mat) end
+        sp(m, "cyl", "Stage", Vector3.new(R * 2.1, 2, R * 2.1), CFrame.new(0, 1, 0), WHITE, SNOWM)
+        sp(m, "cyl", "Ring", Vector3.new(R * 1.5, 3, R * 1.5), CFrame.new(0, 2.5, 0), red, SMOOTH)
+        sp(m, "cyl", "Trunk", Vector3.new(11, 30, 11), CFrame.new(0, 17, 0), rgb(88, 60, 40), WOOD)
+        local tiers = MOBILE and 13 or 17
+        for i = 1, tiers do
+            local f = (i - 1) / tiers
+            local rad, y = R * (1 - f) + 4, 20 + (H - 26) * f
+            sp(m, "cyl", "Core", Vector3.new(rad * 1.05, (H - 26) / tiers + 1, rad * 1.05), CFrame.new(0, y + 2, 0), rgb(14, 72, 40), FAB)
+            local n = math.max(8, math.floor(rad * (MOBILE and 0.4 or 0.55)))
+            for k = 1, n do
+                local cf = CFrame.new(0, y, 0) * CFrame.Angles(0, TAU * (k / n) + i * 0.4, 0)
+                    * CFrame.new(0, 0, -rad * 0.55) * CFrame.Angles(math.rad(-18), 0, 0)
+                local w = TAU * rad / n * 1.25
+                sp(m, "ball", "Branch", Vector3.new(w, 6, rad), cf, rgb(18, 98 + i * 3, 52 + (k % 2) * 10), FAB)
+                sp(m, "ball", "Snow", Vector3.new(w * 0.5, 1.6, rad * 0.35), cf * CFrame.new(0, 2.6, -rad * 0.28), WHITE, SNOWM)
+                if k % 2 == 0 then
+                    local tip = (cf * CFrame.new(0, -3.5, -rad * 0.47)).Position
+                    ball("Bauble", 3.4, tip, (k % 4 == 0) and gold or red, METAL)
+                end
+            end
+        end
+        local lights = MOBILE and 150 or 300
+        for i = 1, lights do
+            local f = i / lights
+            local a, rad, y = f * TAU * 9, R * (1 - f * 0.93) + 3, 19 + (H - 24) * f
+            local b = ball("Light", 1.6, Vector3.new(math.cos(a) * rad, y, math.sin(a) * rad), LCOLS[(i % #LCOLS) + 1], NEON)
+            Z.Blink[#Z.Blink + 1] = {P = b, I = i}
+        end
+        local top = CFrame.new(0, H + 7, 0)
+        local core = ball("StarCore", 8, top.Position, gold, NEON)
+        for k = 0, 4 do
+            for j = 1, 5 do -- lima sudut bintang, makin ke ujung makin kecil
+                local pos = (top * CFrame.Angles(0, 0, TAU * k / 5) * CFrame.new(0, 2.5 + j * 1.9, 0)).Position
+                ball("StarRay", 6 - j, pos, rgb(255, 225, 110), NEON)
+            end
+        end
+        local function lamp(part, range, bright)
+            local l = Instance.new("PointLight")
+            l.Color, l.Range, l.Brightness = rgb(255, 205, 120), range, bright
+            l.Parent = part
+            Z.Glows[#Z.Glows + 1] = {L = l, B = bright, P = rr(0, TAU)}
+        end
+        lamp(core, 60, 3)
+        for i = 1, 4 do lamp(ball("Glow", 1, Vector3.new(0, 24 + i * 24, 0), gold, NEON), 60, 1.5) end
+        for i = 1, 22 do -- kado besar mengelilingi pohon
+            local a, sz = TAU * i / 22, rr(5, 9)
+            local cf = CFrame.new(math.cos(a) * R * 0.88, 4 + sz / 2, math.sin(a) * R * 0.88) * CFrame.Angles(0, rr(0, TAU), 0)
+            sp(m, "block", "Gift", Vector3.new(sz, sz, sz), cf, LCOLS[(i % #LCOLS) + 1], SMOOTH)
+            sp(m, "block", "Ribbon", Vector3.new(sz + 0.2, sz + 0.2, sz * 0.18), cf, gold, METAL)
+        end
+        return m
+    end
+
+    -- titik pusat: tepi danau terbesar; kalau tidak ada danau, dekat spawn
+    local function mapSpot(fallback)
+        local lake, from
+        if shared.DiiFindLake then
+            local ok, a, b = pcall(shared.DiiFindLake)
+            if ok then lake, from = a, b end
+        end
+        from = from or fallback
+        local function hit(x, z, y)
+            return workspace:Raycast(Vector3.new(x, y + 250, z), Vector3.new(0, -600, 0), Z.Params)
+        end
+        if not lake then
+            local h = hit(from.X, from.Z - 90, from.Y)
+            return Vector3.new(from.X, h and h.Position.Y or from.Y - 3, from.Z - 90), from
+        end
+        local d = Vector3.new(from.X - lake.X, 0, from.Z - lake.Z)
+        d = d.Magnitude > 1 and d.Unit or Vector3.new(0, 0, 1)
+        for r = 0, 400, 6 do
+            local q = lake + d * r
+            local h = hit(q.X, q.Z, lake.Y)
+            if h and h.Material ~= Enum.Material.Water then
+                q = lake + d * (r + 42)
+                h = hit(q.X, q.Z, lake.Y) or h
+                return Vector3.new(q.X, h.Position.Y, q.Z), lake
+            end
+        end
+        return lake, lake
+    end
+
+    -- sebar merata: sudut emas + jarak akar, sampai radius MAP_RADIUS
+    local MAP_RADIUS = 500
+    local function scatter(mid, count, r, builder)
+        local my, done, start = Z.Run, 0, rr(0, TAU)
+        for i = 1, count * 4 do
+            if done >= count or Z.Run ~= my or not Z.Folder then return end
+            local a = start + i * 2.39996
+            local d = 20 + (MAP_RADIUS - 20) * math.sqrt((i % count + rng:NextNumber()) / count)
+            local x, z = mid.X + math.cos(a) * d, mid.Z + math.sin(a) * d
+            local h = workspace:Raycast(Vector3.new(x, mid.Y + 250, z), Vector3.new(0, -600, 0), Z.Params)
+            -- hanya tanah/lantai lebar, supaya tidak nangkring di atap atau pucuk pohon
+            local ground = h and h.Material ~= Enum.Material.Water and h.Normal.Y > 0.85
+                and (h.Instance == workspace.Terrain or (h.Instance.Size.X > 30 and h.Instance.Size.Z > 30))
+            if ground and clear(h.Position, r) then
+                pcall(function() put(builder(), h.Position) end)
+                Z.Placed[#Z.Placed + 1] = {P = h.Position, R = r}
+                done = done + 1
+                if done % 3 == 0 then task.wait() end
+            end
+        end
+    end
+
     ---------------- MULAI / BERHENTI ----------------
     function Z.Stop()
         Z.Run = Z.Run + 1
@@ -3569,37 +3679,21 @@ XmasDeco.Zoo = (function()
         for _ = 1, nBear do pcall(addAnimal, BEAR, c) end
         for _ = 1, nFox do pcall(addAnimal, FOX, c) end
 
-        local look = root.CFrame.LookVector
-        local function spawn(count, rmin, rmax, r, flat, builder, centerOverride, faceCenter)
-            for _ = 1, count do
-                if Z.Run ~= my or not Z.Folder then return end
-                pcall(function()
-                    local spot = findSpot(centerOverride or c, rmin, rmax, r, flat)
-                    if not spot then return end
-                    local m = builder()
-                    local yaw = nil
-                    if faceCenter then
-                        yaw = math.atan2(-(c.X - spot.X), -(c.Z - spot.Z)) + rr(-0.6, 0.6)
-                    end
-                    put(m, spot, yaw)
-                    Z.Placed[#Z.Placed + 1] = {P = spot, R = r or 2}
-                end)
-                task.wait()
-            end
-        end
-
         task.spawn(function()
-            -- pohon Natal utama di depanmu + 2-3 pohon Natal sedang
-            spawn(1, 0, 6, 5.5, true, function() return buildXmasTree(1.5, true) end, c + look * 15)
-            spawn(MOBILE and 2 or 3, 14, 60, 4.5, true, function() return buildXmasTree(1.05, false) end)
-            spawn(MOBILE and 4 or 7, 12, 70, 3.4, true, function() return buildSnowman(rr(0.95, 1.25)) end, nil, true)
-            spawn(MOBILE and 1 or 2, 30, 90, 6, true, function() return buildIgloo(rr(0.95, 1.2)) end, nil, true)
-            spawn(MOBILE and 3 or 6, 10, 80, 3, true, buildGiftPile)
-            spawn(MOBILE and 3 or 5, 12, 80, 1.5, true, buildLamp)
-            spawn(MOBILE and 5 or 9, 10, 85, 1.5, true, buildCane)
-            spawn(MOBILE and 6 or 12, 10, 100, 2.4, false, function() return buildRock(rr(0.8, 1.6)) end)
-            spawn(MOBILE and 8 or 16, 8, 100, 2.5, false, function() return buildMound(rr(0.8, 1.4)) end)
-            spawn(MOBILE and 18 or 34, 16, 120, 3.2, false, function() return buildPine(rr(0.8, 1.55)) end)
+            local mid, hub = mapSpot(c)
+            if Z.Run ~= my or not Z.Folder then return end
+            pcall(function() put(buildGiantTree(), mid) end)
+            Z.Placed[#Z.Placed + 1] = {P = mid, R = 58}
+            local function n(pc, hp) return MOBILE and hp or pc end
+            scatter(hub, n(6, 3), 14, function() return buildXmasTree(1.6, false) end)
+            scatter(hub, n(90, 45), 9, function() return buildPine(rr(1, 2.2)) end)
+            scatter(hub, n(18, 9), 8, function() return buildSnowman(rr(1, 1.3)) end)
+            scatter(hub, n(5, 3), 14, function() return buildIgloo(rr(1, 1.2)) end)
+            scatter(hub, n(16, 8), 6, buildGiftPile)
+            scatter(hub, n(18, 9), 4, buildLamp)
+            scatter(hub, n(18, 9), 4, buildCane)
+            scatter(hub, n(24, 12), 5, function() return buildRock(rr(0.8, 1.8)) end)
+            scatter(hub, n(36, 18), 5, function() return buildMound(rr(0.9, 1.6)) end)
         end)
 
         local blinkT, blinkStep = 0, 0
@@ -4539,6 +4633,11 @@ local function findLake(from, token)
         if d < dist then pick, dist = c, d end
     end
     return V(from.X + pick[1] * STEP, pick[3], from.Z + pick[2] * STEP)
+end
+
+shared.DiiFindLake = function()
+    local from = spawnPoint()
+    return findLake(from, S.Token), from
 end
 
 -- SAKURA: batang meliuk, cabang bertingkat, bunga lima kelopak
