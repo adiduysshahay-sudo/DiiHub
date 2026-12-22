@@ -876,7 +876,7 @@ local function resolveLogo()
         local wf = writefile
         local gca = getcustomasset or getsynasset
         if not (wf and gca) then return nil end
-        local name = "DiiUi_logo_v1.jpg"
+        local name = "DiiUi_logo_v4.jpg"
         if not (isfile and isfile(name)) then wf(name, b64decode(LOGO_B64)) end
         return gca(name)
     end)
@@ -31501,7 +31501,7 @@ CloseButton.Position = UDim2.new(1, -42, 0, 13)
 local brand = mk("Frame", {Name = "HoloBrand", BackgroundTransparency = 1, Active = true,
     Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(sideW - 4, 46)}, Main)
 text(brand, "DiiUi HUB", UDim2.fromOffset(4, 4), UDim2.new(1, -4, 0, 22), compact and 15 or 18, Color3.fromRGB(190, 140, 255))
-text(brand, "ROBLOX TOOLKIT", UDim2.fromOffset(4, 26), UDim2.new(1, -4, 0, 14), 10, GREY)
+text(brand, "TOOLKIT • BUILD 4", UDim2.fromOffset(4, 26), UDim2.new(1, -4, 0, 14), 10, GREY)
 makeDraggable(brand, Main)
 
 local logo = text(Top, "D", UDim2.fromOffset(8, 8), UDim2.fromOffset(40, 40), 20)
@@ -31536,6 +31536,7 @@ end
 
 -- LOGO DiiHub: dipakai di sidebar, header (tombol mini sudah memakainya)
 local LOGO = miniButton.Image
+if LOGO == "" then task.defer(notify, "Build 4: logo gagal dimuat oleh executor") end
 if LOGO ~= "" then
     local function putLogo(parent, pos, size)
         local img = mk("ImageLabel", {Image = LOGO, Position = pos, Size = size, BackgroundTransparency = 1,
