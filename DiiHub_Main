@@ -6185,6 +6185,49 @@ end
 Gui.Destroying:Connect(shared.DiiWorldCleanup)
 end)()
 
+-- Hutan Pinus: siang cerah, langit biru, sinar matahari menembus pohon, rumput hijau pekat
+GraphicsPresets.HutanPinus = function()
+    disableGameBlur()
+    setLight({ClockTime = 9.6, Brightness = 3.2, GlobalShadows = true, ShadowSoftness = 0.15,
+        ExposureCompensation = -0.05, EnvironmentDiffuseScale = 0.6, EnvironmentSpecularScale = 0.7,
+        FogStart = 200, FogEnd = 3500, FogColor = Color3.fromRGB(170, 205, 225),
+        Ambient = Color3.fromRGB(62, 78, 70), OutdoorAmbient = Color3.fromRGB(105, 128, 125),
+        ColorShift_Top = Color3.fromRGB(255, 236, 170)})
+    local a = getAtmo()
+    a.Density, a.Offset, a.Glare, a.Haze = 0.3, 0.15, 0.5, 1.2
+    a.Color = Color3.fromRGB(185, 215, 232)
+    a.Decay = Color3.fromRGB(95, 135, 165)
+    addFx("ColorCorrectionEffect", "HutanPinus", {TintColor = Color3.fromRGB(245, 252, 240),
+        Contrast = 0.24, Saturation = 0.25, Brightness = -0.01})
+    addFx("BloomEffect", "HutanPinusBloom", {Intensity = 0.45, Size = 30, Threshold = 1.15})
+    addFx("SunRaysEffect", "HutanPinusRays", {Intensity = 0.22, Spread = 0.85})
+    addFx("DepthOfFieldEffect", "HutanPinusDOF", {FarIntensity = 0.22, FocusDistance = 30,
+        InFocusRadius = 35, NearIntensity = 0})
+    setClouds(0.45, 0.35, Color3.fromRGB(245, 250, 255))
+    setQuality(21)
+
+    -- warna rumput terrain dibuat hijau pekat + rumput 3D; dikembalikan saat ganti grafik / Reset
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if not terrain then return end
+    local undo = {}
+    for mat, col in pairs({[Enum.Material.Grass] = Color3.fromRGB(62, 112, 34),
+        [Enum.Material.LeafyGrass] = Color3.fromRGB(58, 100, 36)}) do
+        pcall(function()
+            local old = terrain:GetMaterialColor(mat)
+            terrain:SetMaterialColor(mat, col)
+            undo[#undo + 1] = function() terrain:SetMaterialColor(mat, old) end
+        end)
+    end
+    pcall(function() -- hanya jalan kalau executor punya sethiddenproperty
+        local old = gethiddenproperty(terrain, "Decoration")
+        sethiddenproperty(terrain, "Decoration", true)
+        undo[#undo + 1] = function() sethiddenproperty(terrain, "Decoration", old) end
+    end)
+    dlssRestore = function()
+        for _, f in ipairs(undo) do pcall(f) end
+    end
+end
+
 -- Kemarau: terik, kering, berdebu, langit hampir tanpa awan
 GraphicsPresets.Kemarau = function()
     setLight({ClockTime = 12.5, Brightness = 3.4, GlobalShadows = true, ExposureCompensation = 0.1,
@@ -8251,6 +8294,7 @@ local function graphicsTab()
     button("🖥  DLSS 5 / RTX Ultra HD (Future lighting)", function() preset("DLSS5") notify("DLSS 5 Ultra aktif") end)
     button("💎  Super HD", function() preset("SuperHD") notify("Super HD aktif") end)
     button("🎞  Super Cinematic", function() preset("SuperCinematic") notify("Super Cinematic aktif") end)
+    button("🌲  Hutan Pinus (sinar matahari + rumput hijau)", function() preset("HutanPinus") notify("Hutan Pinus aktif") end)
     button("🌇  Senja", function() preset("Senja") notify("Senja aktif") end)
     button("🔍  HD Anti Blur", function() preset("HDAntiBlur") notify("HD Anti Blur aktif") end)
     button("🌫  Cinematic + Kabut", function() preset("CinematicKabut") notify("Cinematic + Kabut aktif") end)
