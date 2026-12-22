@@ -31448,6 +31448,241 @@ end)()
 -- [SECTION 13] REGISTRASI TAB SIDEBAR & AUTO-RESTORE
 -- Daftar seluruh makeTab(...) sidebar, pemulihan Auto Save & notifikasi load
 --####################################################################
+-- TAMPILAN HOLOGRAM + INFO + KARTU FAVORIT DI HOME (tidak mengubah kode VR)
+;(function()
+local TAB_INFO = "📊  Info"
+
+local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+local function round(o, r) mk("UICorner", {CornerRadius = UDim.new(0, r or 10)}, o) end
+local function glow(o, transp)
+    mk("UIStroke", {Name = "HoloEdge", Color = PURPLE, Thickness = 1.4, Transparency = transp or 0.25,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
+end
+local function text(parent, str, pos, size, ts, color, font)
+    return mk("TextLabel", {BackgroundTransparency = 1, Text = str, Position = pos, Size = size, TextSize = ts,
+        TextColor3 = color or WHITE, Font = font or Enum.Font.GothamBold, TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left}, parent)
+end
+local function card(parent, size, order)
+    local f = mk("Frame", {Size = size, BackgroundColor3 = PANEL, BackgroundTransparency = 0.15,
+        BorderSizePixel = 0, LayoutOrder = order or 0}, parent)
+    round(f, 12)
+    glow(f)
+    return f
+end
+local function executorName()
+    local name, ver = "Tidak diketahui", ""
+    pcall(function()
+        local f = identifyexecutor or getexecutorname
+        if f then
+            local n, v = f()
+            name, ver = tostring(n or name), tostring(v or "")
+        end
+    end)
+    return name, ver
+end
+
+-- 1) LAYOUT: sidebar penuh di kiri, header di kanan
+local topW = mainW - sideW - 24
+Side.Position = UDim2.fromOffset(8, 58)
+Side.Size = UDim2.new(0, sideW, 1, -66)
+Top.Position = UDim2.fromOffset(sideW + 16, 8)
+Top.Size = UDim2.new(1, -(sideW + 24), 0, 56)
+Top.ClipsDescendants = true
+Content.Position = UDim2.fromOffset(sideW + 16, 72)
+Content.Size = UDim2.new(1, -(sideW + 24), 1, -80)
+MinButton.Position = UDim2.new(1, -82, 0, 13)
+CloseButton.Position = UDim2.new(1, -42, 0, 13)
+
+local brand = mk("Frame", {Name = "HoloBrand", BackgroundTransparency = 1, Active = true,
+    Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(sideW - 4, 46)}, Main)
+text(brand, "DiiUi HUB", UDim2.fromOffset(4, 4), UDim2.new(1, -4, 0, 22), compact and 15 or 18, Color3.fromRGB(190, 140, 255))
+text(brand, "ROBLOX TOOLKIT", UDim2.fromOffset(4, 26), UDim2.new(1, -4, 0, 14), 10, GREY)
+makeDraggable(brand, Main)
+
+local logo = text(Top, "D", UDim2.fromOffset(8, 8), UDim2.fromOffset(40, 40), 20)
+logo.TextXAlignment = Enum.TextXAlignment.Center
+logo.BackgroundTransparency = 0.3
+logo.BackgroundColor3 = DARK
+round(logo)
+glow(logo)
+
+Title.Position = UDim2.fromOffset(56, 8)
+Title.Size = UDim2.new(1, -(topW >= 380 and 230 or 144), 0, 22)
+Title.TextScaled = true
+mk("UITextSizeConstraint", {MaxTextSize = 18, MinTextSize = 9}, Title)
+local subtitle = text(Top, "Menu utama", UDim2.fromOffset(56, 32), UDim2.new(1, -144, 0, 16), 11, WHITE, Enum.Font.Gotham)
+subtitle.TextTruncate = Enum.TextTruncate.AtEnd
+subtitle.TextWrapped = false
+
+local badge = Top:FindFirstChild("SultanBadge")
+if badge then badge.Visible = topW >= 380 end
+if topW >= 440 then
+    text(Top, "● Status: Aktif", UDim2.new(1, -262, 0, 14), UDim2.fromOffset(98, 20), 11)
+end
+
+local skin = shared.DiiSkin
+if skin then
+    local oldMark = skin.Mark
+    skin.Mark = function(btn)
+        oldMark(btn)
+        subtitle.Text = btn.Text
+    end
+end
+
+-- 2) HOLOGRAM: tepi menyala, garis scan halus, pita cahaya bergerak
+Main.BackgroundTransparency = 0.08
+for _, o in ipairs({Main, Top, Side, Content}) do glow(o, 0.35) end
+local overlay = mk("Frame", {Name = "HoloLines", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+    Active = false, ClipsDescendants = true, ZIndex = 140}, Main)
+for y = 0, mainH, 6 do
+    mk("Frame", {Position = UDim2.fromOffset(6, y), Size = UDim2.new(1, -12, 0, 1), BorderSizePixel = 0,
+        BackgroundColor3 = PURPLE, BackgroundTransparency = 0.93, ZIndex = 140}, overlay)
+end
+local band = mk("Frame", {Size = UDim2.new(1, 0, 0, 36), BorderSizePixel = 0, BackgroundColor3 = PURPLE,
+    ZIndex = 141}, overlay)
+mk("UIGradient", {Rotation = 90, Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 1)})}, band)
+local conn
+conn = game:GetService("RunService").Heartbeat:Connect(function()
+    if not Gui.Parent then conn:Disconnect() return end
+    if Main.Visible then
+        band.Position = UDim2.new(0, 0, (os.clock() % 5) / 5 * 1.2 - 0.1, 0)
+    end
+end)
+
+-- tombol isi menu diberi tepi hologram, kecuali halaman VR
+local function isVRPage()
+    for _, v in ipairs(Content:GetChildren()) do
+        if v:IsA("TextLabel") and string.find(v.Text, "VR", 1, true) then return true end
+    end
+    return false
+end
+Content.ChildAdded:Connect(function(o)
+    task.defer(function()
+        if o.Parent == Content and o:IsA("TextButton") and not isVRPage()
+            and not o:FindFirstChildOfClass("UIStroke") then
+            glow(o, 0.45)
+        end
+    end)
+end)
+
+-- 3) HOME: kartu sambutan + Emote Favorit & Animasi Favorit (sengaja dikosongkan)
+local function openCatalog()
+    local fn = Inv.newEmoteTab
+    if not fn then return end
+    ActiveTab = fn
+    for _, c in ipairs(Side:GetChildren()) do
+        if c:IsA("TextButton") and string.find(c.Text, "Animation and Emote", 1, true) and shared.DiiSkin then
+            pcall(shared.DiiSkin.Mark, c)
+        end
+    end
+    shared.DiiMergeHeader = nil
+    shared.DiiMergeOwner = nil
+    shared.DiiMergeCur = nil
+    local ok, err = pcall(fn)
+    if not ok then warn("[DiiUi HUB] katalog: " .. tostring(err)) end
+end
+
+local oldHome = homeTab
+homeTab = function()
+    oldHome()
+    local hello = card(Content, UDim2.new(1, -5, 0, 108), -20)
+    local av = mk("ImageLabel", {Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(84, 84),
+        BackgroundColor3 = DARK, BorderSizePixel = 0,
+        Image = "rbxthumb://type=AvatarBust&id=" .. LP.UserId .. "&w=150&h=150"}, hello)
+    round(av)
+    glow(av)
+    text(hello, "Halo, " .. LP.DisplayName .. "! 👋", UDim2.fromOffset(106, 12), UDim2.new(1, -114, 0, 30), compact and 14 or 19)
+    text(hello, "Simpan emote dan paket animasi favoritmu agar mudah ditemukan kembali.",
+        UDim2.fromOffset(106, 44), UDim2.new(1, -114, 0, 34), 11, WHITE, Enum.Font.Gotham)
+    text(hello, "DIIUI HUB / FAVORITES COLLECTION", UDim2.fromOffset(106, 84), UDim2.new(1, -114, 0, 14), 9, GREY)
+
+    local row = mk("Frame", {Size = UDim2.new(1, -5, 0, 138), BackgroundTransparency = 1, LayoutOrder = -10}, Content)
+    local function favCard(x, offset, title, empty)
+        local c = card(row, UDim2.new(0.5, -4, 1, 0))
+        c.Position = UDim2.new(x, offset, 0, 0)
+        text(c, "★ " .. title, UDim2.fromOffset(8, 6), UDim2.new(1, -16, 0, 22), compact and 11 or 13)
+        local e = text(c, empty, UDim2.fromOffset(8, 30), UDim2.new(1, -16, 0, 68), compact and 10 or 11, GREY, Enum.Font.Gotham)
+        e.TextXAlignment = Enum.TextXAlignment.Center
+        local b = mk("TextButton", {Position = UDim2.new(0, 8, 1, -34), Size = UDim2.new(1, -16, 0, 26),
+            BackgroundColor3 = DARK, Text = "Lihat Katalog →", TextColor3 = WHITE,
+            Font = Enum.Font.GothamBold, TextSize = 11}, c)
+        round(b, 8)
+        glow(b)
+        b.Activated:Connect(openCatalog)
+    end
+    favCard(0, 0, "Emote Favorit", "Belum ada emote favorit.")
+    favCard(0.5, 4, "Animasi Favorit", "Belum ada paket animasi favorit.")
+end
+
+-- 4) TAB INFO
+Inv.infoTab = function()
+    clearContent()
+    local function section(title, lines)
+        local c = card(Content, UDim2.new(1, -5, 0, 34 + lines * 19))
+        text(c, title, UDim2.fromOffset(10, 6), UDim2.new(1, -20, 0, 20), 13)
+        local l = text(c, "", UDim2.fromOffset(10, 29), UDim2.new(1, -20, 0, lines * 19), 12, WHITE, Enum.Font.Gotham)
+        l.TextYAlignment = Enum.TextYAlignment.Top
+        l.TextWrapped = false
+        l.TextTruncate = Enum.TextTruncate.AtEnd
+        return l
+    end
+    local function yes(v) return v and "✅" or "❌" end
+
+    local name, ver = executorName()
+    section("⚙ EXECUTOR KAMU", 2).Text = "Nama: " .. name .. "\nVersi: " .. (ver ~= "" and ver or "-")
+
+    section("🧩 DUKUNGAN FITUR", 6).Text =
+        yes(writefile and readfile) .. " Simpan pengaturan\n" ..
+        yes((syn and syn.request) or http_request or request) .. " HTTP request\n" ..
+        yes(getcustomasset or getsynasset) .. " Aset custom (foto/suara)\n" ..
+        yes(gethui) .. " GUI tersembunyi (gethui)\n" ..
+        yes(setclipboard) .. " Salin ke clipboard\n" ..
+        yes(setfpscap) .. " Atur batas FPS"
+
+    local uis = game:GetService("UserInputService")
+    section("👤 AKUN", 4).Text = "Nama: " .. LP.DisplayName .. " (@" .. LP.Name .. ")\nUser ID: " .. LP.UserId ..
+        "\nUmur akun: " .. LP.AccountAge .. " hari\nPerangkat: " .. (uis.TouchEnabled and "HP / Tablet" or "PC")
+
+    local live = section("📡 LIVE", 5)
+    local frames, acc = 0, 0
+    local c
+    c = game:GetService("RunService").Heartbeat:Connect(function(dt)
+        if not live.Parent then c:Disconnect() return end
+        frames, acc = frames + 1, acc + dt
+        if acc < 1 then return end
+        local ping = "-"
+        pcall(function()
+            ping = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()) .. " ms"
+        end)
+        local up = math.floor(workspace.DistributedGameTime)
+        live.Text = "FPS: " .. math.floor(frames / acc + 0.5) .. "\nPing: " .. ping ..
+            "\nPemain: " .. #Players:GetPlayers() .. "/" .. Players.MaxPlayers ..
+            "\nJam: " .. os.date("%H:%M:%S") ..
+            "\nLama di server: " .. string.format("%d jam %d menit", math.floor(up / 3600), math.floor(up / 60) % 60)
+        frames, acc = 0, 0
+    end)
+    live.Text = "Mengukur..."
+
+    button("📋  Salin Job ID server", function()
+        if setclipboard then
+            setclipboard(tostring(game.JobId))
+            notify("Job ID tersalin")
+        else
+            notify("Executor tidak mendukung clipboard")
+        end
+    end, {noKey = true})
+end
+
+makeTab(TAB_INFO, Inv.infoTab) -- paling atas, di atas Premium
+end)()
+
 makeTab("⭐  Premium", Inv.premiumTab) -- dipin paling atas
 do
     local pinned
