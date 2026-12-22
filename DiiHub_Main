@@ -3594,6 +3594,19 @@ XmasDeco.Zoo = (function()
             if h and h.Material ~= Enum.Material.Water then
                 q = lake + d * (r + 42)
                 h = hit(q.X, q.Z, lake.Y) or h
+                -- geser mengelilingi danau sampai tidak menabrak bangunan map
+                local base = math.atan2(d.Z, d.X)
+                for _, extra in ipairs({0, 30, 60}) do
+                    for k = 0, 23 do
+                        local ang = base + k * math.pi / 12
+                        local t = lake + Vector3.new(math.cos(ang), 0, math.sin(ang)) * (r + 42 + extra)
+                        local th = hit(t.X, t.Z, lake.Y)
+                        if th and th.Material ~= Enum.Material.Water and #workspace:GetPartBoundsInBox(
+                            CFrame.new(t.X, th.Position.Y + 45, t.Z), Vector3.new(80, 80, 80), Z.Overlap) == 0 then
+                            return Vector3.new(t.X, th.Position.Y, t.Z), lake
+                        end
+                    end
+                end
                 return Vector3.new(q.X, h.Position.Y, q.Z), lake
             end
         end
@@ -3613,7 +3626,8 @@ XmasDeco.Zoo = (function()
             -- hanya tanah/lantai lebar, supaya tidak nangkring di atap atau pucuk pohon
             local ground = h and h.Material ~= Enum.Material.Water and h.Normal.Y > 0.85
                 and (h.Instance == workspace.Terrain or (h.Instance.Size.X > 30 and h.Instance.Size.Z > 30))
-            if ground and clear(h.Position, r) then
+            if ground and clear(h.Position, r)
+                and #workspace:GetPartBoundsInBox(CFrame.new(h.Position + Vector3.new(0, r + 1.5, 0)), Vector3.new(r * 2, r * 2, r * 2), Z.Overlap) == 0 then
                 pcall(function() put(builder(), h.Position) end)
                 Z.Placed[#Z.Placed + 1] = {P = h.Position, R = r}
                 done = done + 1
@@ -4865,6 +4879,7 @@ local function buildVillage(token)
             for j = -nz, nz do
                 local h = surface((mid * CF(i / nx * hx, 0, j / nz * hz)).Position)
                 if not h or h.Material == Enum.Material.Water or h.Normal.Y < 0.85 then return nil end
+                if h.Instance ~= workspace.Terrain and (h.Instance.Size.X < 40 or h.Instance.Size.Z < 40) then return nil end
                 low, high = math.min(low, h.Position.Y), math.max(high, h.Position.Y)
                 if high - low > tol then return nil end
             end
@@ -4872,7 +4887,7 @@ local function buildVillage(token)
         local op = OverlapParams.new()
         op.FilterType, op.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, ignoreList()
         local boxCF = CF(mid.X, high + 0.8 + height / 2, mid.Z) * mid.Rotation
-        for _, o in ipairs(workspace:GetPartBoundsInBox(boxCF, V(hx * 2, height, hz * 2), op)) do
+        for _, o in ipairs(workspace:GetPartBoundsInBox(boxCF, V(hx * 2 + 5, height, hz * 2 + 5), op)) do
             if o ~= workspace.Terrain and o.Transparency < 0.95 then return nil end
         end
         return low, high, V(mid.X, 0, mid.Z), radius
@@ -4905,9 +4920,45 @@ local function buildVillage(token)
         local p = center + dirAt(deg) * (shore(deg) + 1.5)
         taken[#taken + 1] = {V(p.X, 0, p.Z), 1.5}
     end
-    for _, deg in ipairs({0, 138}) do
-        local p = center + dirAt(deg) * (shore(deg) + (deg == 0 and 9 or 0))
-        taken[#taken + 1] = {V(p.X, 0, p.Z), 14}
+    local function busy(cf, size)
+        local op = OverlapParams.new()
+        op.FilterType, op.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, ignoreList()
+        for _, o in ipairs(workspace:GetPartBoundsInBox(cf, size, op)) do
+            if o ~= workspace.Terrain and o.Transparency < 0.95 and o.Size.X < 200 and o.Size.Z < 200 then return true end
+        end
+        return false
+    end
+    local function apart(a, b) return math.abs((a - b + 180) % 360 - 180) end
+    local gateDeg, dockDeg, gazeboDeg
+    for _, d in ipairs({0, 12, 348, 24, 336, 36, 324, 48, 312}) do
+        if not busy(face(at(d, 9)) * CF(0, 9, 0), V(28, 16, 7)) then gateDeg = d break end
+    end
+    for _, d in ipairs({138, 150, 122, 165, 180, 200, 70, 40, 250, 290}) do
+        local cf = face(center + dirAt(d) * shore(d))
+        if apart(d, gateDeg or 0) > 25 and not busy(cf * CF(0, 4, -8), V(15, 8, 30)) then dockDeg = d break end
+    end
+    if hasLake then
+        for _, d in ipairs({100, 80, 118, 60, 195, 215, 175, 235, 260, 300, 45, 320}) do
+            local dir, sh = dirAt(d), shore(d)
+            local g = center + dir * (sh - 9)
+            local water = true
+            for _, o in ipairs({{0, 0}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}}) do
+                if not isWater(g.X + o[1], g.Z + o[2], center.Y) then water = false end
+            end
+            local mid = center + dir * (sh + 1)
+            local bridge = CFrame.lookAt(V(mid.X, center.Y + 4, mid.Z), V(center.X, center.Y + 4, center.Z))
+            if water and apart(d, gateDeg or 0) > 25 and apart(d, dockDeg or 138) > 25
+                and not busy(CF(g.X, center.Y + 6, g.Z), V(19, 12, 19)) and not busy(bridge, V(7, 6, 12)) then
+                gazeboDeg = d
+                break
+            end
+        end
+    end
+    for _, o in ipairs({{gateDeg, 9}, {dockDeg, 0}}) do
+        if o[1] then
+            local p = center + dirAt(o[1]) * (shore(o[1]) + o[2])
+            taken[#taken + 1] = {V(p.X, 0, p.Z), 14}
+        end
     end
 
     -- ===== alat dekorasi perayaan (dipakai pagar, dermaga, lampu, dan bagian festival) =====
@@ -4992,7 +5043,8 @@ local function buildVillage(token)
     local prev
     for deg = 0, 360, 6 do
         local p = at(deg % 360, 1.5)
-        local gap = (deg % 360 >= 354 or deg % 360 <= 6) or (deg >= 132 and deg <= 144) or (deg >= 96 and deg <= 104)
+        local gap = (gateDeg and apart(deg, gateDeg) <= 6) or (dockDeg and apart(deg, dockDeg) <= 6)
+            or (gazeboDeg and apart(deg, gazeboDeg) <= 4) or busy(CF(p + V(0, 3, 0)), V(5, 5, 5))
         if not gap then
             part(V(0.5, 2.6, 0.5), CF(p + V(0, 1.3, 0)), rgb(120, 72, 40), WOOD)
             if prev and (p - prev).Magnitude < 40 then
@@ -5012,8 +5064,9 @@ local function buildVillage(token)
     end
 
     -- gerbang kayu berhias daun cemara, salju, dan lampu
-    local gp = at(0, 9)
+    local gp = at(gateDeg or 0, 9)
     local g = face(gp)
+    if gateDeg then
     local log = rgb(92, 58, 36)
     for _, x in ipairs({-11, 11}) do
         local q = g:PointToWorldSpace(V(x, 0, 0))
@@ -5036,9 +5089,11 @@ local function buildVillage(token)
     end
     for i = -5, 5 do clump(g * CF(i * 2.2, 12.05, 0), V(2.8, 0.55, 1.4)) end
     board(gp + V(0, 14.5, 0), 22, 4.5, {{"WELCOME 2027", rgb(255, 224, 150)}, {"DiiHub", rgb(214, 232, 255)}})
+    end
 
     -- dermaga kayu menjorok ke air
-    local dock = face(center + dirAt(138) * shore(138))
+    local dock = face(center + dirAt(dockDeg or 138) * shore(dockDeg or 138))
+    if dockDeg then
     for i = -3, 14 do part(V(11, 0.4, 1.4), dock * CF(0, 0.9, -i * 1.5), rgb(150, 92, 50), WOOD) end
     for i = -3, 14 do
         for _, x in ipairs({-5.3, 5.3}) do bulb(dock:PointToWorldSpace(V(x, 1.35, -i * 1.5)), nil, 0.22) end
@@ -5048,6 +5103,7 @@ local function buildVillage(token)
                 bow(dock:PointToWorldSpace(V(x, 2.7, -i * 1.5)))
             end
         end
+    end
     end
 
     -- pasar malam di atas pelataran batu yang rata
@@ -5449,8 +5505,8 @@ local function buildVillage(token)
         end
 
         -- gazebo bercahaya di atas danau lewat jembatan kayu
-        if hasLake then
-            local dg = 100
+        if gazeboDeg then
+            local dg = gazeboDeg
             local sh = shore(dg)
             local gcn = center + dirAt(dg) * (sh - 9)
             local deep = true
