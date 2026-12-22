@@ -31501,7 +31501,7 @@ CloseButton.Position = UDim2.new(1, -42, 0, 13)
 local brand = mk("Frame", {Name = "HoloBrand", BackgroundTransparency = 1, Active = true,
     Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(sideW - 4, 46)}, Main)
 text(brand, "DiiUi HUB", UDim2.fromOffset(4, 4), UDim2.new(1, -4, 0, 22), compact and 15 or 18, Color3.fromRGB(190, 140, 255))
-text(brand, "TOOLKIT • BUILD 4", UDim2.fromOffset(4, 26), UDim2.new(1, -4, 0, 14), 10, GREY)
+text(brand, "TOOLKIT • BUILD 5", UDim2.fromOffset(4, 26), UDim2.new(1, -4, 0, 14), 10, GREY)
 makeDraggable(brand, Main)
 
 local logo = text(Top, "D", UDim2.fromOffset(8, 8), UDim2.fromOffset(40, 40), 20)
@@ -31697,6 +31697,98 @@ homeTab = function()
         server[6].Text = string.format("%dj %dm", math.floor(up / 3600), math.floor(up / 60) % 60)
         frames, acc = 0, 0
     end)
+end
+
+-- ANTI CRASH (Premium): pantau FPS/memori, matikan efek berat bila perlu
+local AC = {on = false, light = false, saved = {}, bad = 0}
+local HEAVY = {"ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles", "PostEffect"}
+local lighting = game:GetService("Lighting")
+
+local function dim(o)
+    for _, class in ipairs(HEAVY) do
+        if o:IsA(class) then
+            if o.Enabled then
+                AC.saved[o] = true
+                o.Enabled = false
+            end
+            return
+        end
+    end
+end
+
+local function goLight()
+    if AC.light then return end
+    AC.light = true
+    AC.shadows = lighting.GlobalShadows
+    lighting.GlobalShadows = false
+    AC.watch = workspace.DescendantAdded:Connect(function(o)
+        task.defer(dim, o)
+    end)
+    task.spawn(function()
+        for _, root in ipairs({workspace, lighting}) do
+            for i, o in ipairs(root:GetDescendants()) do
+                if not AC.light then return end
+                dim(o)
+                if i % 500 == 0 then task.wait() end
+            end
+        end
+    end)
+    notify("Anti Crash: mode ringan aktif")
+end
+
+local function restore()
+    if not AC.light then return end
+    AC.light = false
+    if AC.watch then AC.watch:Disconnect() end
+    lighting.GlobalShadows = AC.shadows
+    for o in pairs(AC.saved) do
+        pcall(function() o.Enabled = true end)
+    end
+    AC.saved = {}
+end
+
+local function setAntiCrash(on)
+    AC.on = on
+    AC.bad = 0
+    if not on then restore() return end
+    local id = (AC.id or 0) + 1
+    AC.id = id
+    task.spawn(function()
+        local limit = game:GetService("UserInputService").TouchEnabled and 1600 or 3500
+        while AC.on and AC.id == id and Gui.Parent do
+            local frames, start = 0, os.clock()
+            local c = game:GetService("RunService").Heartbeat:Connect(function() frames = frames + 1 end)
+            task.wait(2)
+            c:Disconnect()
+            local fps = frames / (os.clock() - start)
+            local mem = 0
+            pcall(function() mem = game:GetService("Stats"):GetTotalMemoryUsageMb() end)
+            AC.bad = (fps < 20 or mem > limit) and AC.bad + 1 or 0
+            if AC.bad >= 3 and AC.on and AC.id == id then goLight() end
+        end
+        if AC.id == id then restore() end
+    end)
+end
+
+local oldPremium = Inv.premiumTab
+Inv.premiumTab = function(...)
+    oldPremium(...)
+    if not (Inv.IsOwner or Inv.IsAdmin or PremiumList.Is(LP)) then return end
+    local function acButton(order, caption, onClick)
+        local b = mk("TextButton", {Size = UDim2.new(1, -5, 0, 36), BackgroundColor3 = PANEL,
+            TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextSize = 13, LayoutOrder = order}, Content)
+        round(b, 10)
+        glow(b)
+        b.Text = caption()
+        b.Activated:Connect(function()
+            onClick()
+            b.Text = caption()
+        end)
+    end
+    acButton(-20, function() return "🛡 Anti Crash: " .. (AC.on and "ON" or "OFF") end,
+        function() setAntiCrash(not AC.on) end)
+    acButton(-19, function() return "🧹 Ringankan Grafik Sekarang / Pulihkan" end,
+        function() if AC.light then restore() else goLight() end end)
 end
 
 -- Home dipasang paling atas, di atas Premium
