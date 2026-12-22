@@ -31448,9 +31448,8 @@ end)()
 -- [SECTION 13] REGISTRASI TAB SIDEBAR & AUTO-RESTORE
 -- Daftar seluruh makeTab(...) sidebar, pemulihan Auto Save & notifikasi load
 --####################################################################
--- TAMPILAN HOLOGRAM + INFO + KARTU FAVORIT DI HOME (tidak mengubah kode VR)
+-- TAMPILAN HOLOGRAM + HOME BARU (tidak mengubah kode VR)
 ;(function()
-local TAB_INFO = "📊  Info"
 
 local function mk(class, props, parent)
     local o = Instance.new(class)
@@ -31535,6 +31534,29 @@ if skin then
     end
 end
 
+-- LOGO DiiHub: dipakai di sidebar, header (tombol mini sudah memakainya)
+local LOGO = miniButton.Image
+if LOGO ~= "" then
+    local function putLogo(parent, pos, size)
+        local img = mk("ImageLabel", {Image = LOGO, Position = pos, Size = size, BackgroundTransparency = 1,
+            ScaleType = Enum.ScaleType.Crop}, parent)
+        round(img)
+        return img
+    end
+    logo.Text = ""
+    putLogo(logo, UDim2.new(), UDim2.fromScale(1, 1))
+    putLogo(brand, UDim2.fromOffset(0, 5), UDim2.fromOffset(34, 34))
+    for _, l in ipairs(brand:GetChildren()) do
+        if l:IsA("TextLabel") then
+            l.Position = UDim2.fromOffset(39, l.Position.Y.Offset)
+            l.Size = UDim2.new(1, -39, 0, l.Size.Y.Offset)
+            l.TextScaled = true
+            mk("UITextSizeConstraint", {MaxTextSize = l.TextSize, MinTextSize = 7}, l)
+        end
+    end
+end
+Title.Text = "DiiUi HUB"
+
 -- 2) HOLOGRAM: tepi menyala, garis scan halus, pita cahaya bergerak
 Main.BackgroundTransparency = 0.08
 for _, o in ipairs({Main, Top, Side, Content}) do glow(o, 0.35) end
@@ -31572,103 +31594,79 @@ Content.ChildAdded:Connect(function(o)
     end)
 end)
 
--- 3) HOME: kartu sambutan + Emote Favorit & Animasi Favorit (sengaja dikosongkan)
-local function openCatalog()
-    local fn = Inv.newEmoteTab
-    if not fn then return end
-    ActiveTab = fn
-    for _, c in ipairs(Side:GetChildren()) do
-        if c:IsA("TextButton") and string.find(c.Text, "Animation and Emote", 1, true) and shared.DiiSkin then
-            pcall(shared.DiiSkin.Mark, c)
+-- 3) HOME: sambutan, server, sesi, akun, dukungan fitur, update
+local function tiles(title, cols, names)
+    local rows = math.ceil(#names / cols)
+    local c = card(Content, UDim2.new(1, -5, 0, 32 + rows * 50))
+    text(c, title, UDim2.fromOffset(10, 6), UDim2.new(1, -20, 0, 20), 12, Color3.fromRGB(190, 140, 255))
+    local values = {}
+    for i, n in ipairs(names) do
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        local t = mk("Frame", {Position = UDim2.new(col / cols, 8 - col * 8 / cols, 0, 30 + row * 50),
+            Size = UDim2.new(1 / cols, -8 - 8 / cols, 0, 44), BackgroundColor3 = DARK, BorderSizePixel = 0}, c)
+        round(t, 8)
+        local k = text(t, n, UDim2.fromOffset(8, 5), UDim2.new(1, -12, 0, 14), 10, GREY, Enum.Font.Gotham)
+        local v = text(t, "-", UDim2.fromOffset(8, 22), UDim2.new(1, -12, 0, 16), compact and 11 or 13)
+        for _, l in ipairs({k, v}) do
+            l.TextWrapped = false
+            l.TextTruncate = Enum.TextTruncate.AtEnd
         end
+        values[i] = v
     end
-    shared.DiiMergeHeader = nil
-    shared.DiiMergeOwner = nil
-    shared.DiiMergeCur = nil
-    local ok, err = pcall(fn)
-    if not ok then warn("[DiiUi HUB] katalog: " .. tostring(err)) end
+    return values
 end
 
-local oldHome = homeTab
 homeTab = function()
-    oldHome()
-    local hello = card(Content, UDim2.new(1, -5, 0, 108), -20)
-    local av = mk("ImageLabel", {Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(84, 84),
-        BackgroundColor3 = DARK, BorderSizePixel = 0,
-        Image = "rbxthumb://type=AvatarBust&id=" .. LP.UserId .. "&w=150&h=150"}, hello)
-    round(av)
-    glow(av)
-    text(hello, "Halo, " .. LP.DisplayName .. "! 👋", UDim2.fromOffset(106, 12), UDim2.new(1, -114, 0, 30), compact and 14 or 19)
-    text(hello, "Simpan emote dan paket animasi favoritmu agar mudah ditemukan kembali.",
-        UDim2.fromOffset(106, 44), UDim2.new(1, -114, 0, 34), 11, WHITE, Enum.Font.Gotham)
-    text(hello, "DIIUI HUB / FAVORITES COLLECTION", UDim2.fromOffset(106, 84), UDim2.new(1, -114, 0, 14), 9, GREY)
-
-    local row = mk("Frame", {Size = UDim2.new(1, -5, 0, 138), BackgroundTransparency = 1, LayoutOrder = -10}, Content)
-    local function favCard(x, offset, title, empty)
-        local c = card(row, UDim2.new(0.5, -4, 1, 0))
-        c.Position = UDim2.new(x, offset, 0, 0)
-        text(c, "★ " .. title, UDim2.fromOffset(8, 6), UDim2.new(1, -16, 0, 22), compact and 11 or 13)
-        local e = text(c, empty, UDim2.fromOffset(8, 30), UDim2.new(1, -16, 0, 68), compact and 10 or 11, GREY, Enum.Font.Gotham)
-        e.TextXAlignment = Enum.TextXAlignment.Center
-        local b = mk("TextButton", {Position = UDim2.new(0, 8, 1, -34), Size = UDim2.new(1, -16, 0, 26),
-            BackgroundColor3 = DARK, Text = "Lihat Katalog →", TextColor3 = WHITE,
-            Font = Enum.Font.GothamBold, TextSize = 11}, c)
-        round(b, 8)
-        glow(b)
-        b.Activated:Connect(openCatalog)
-    end
-    favCard(0, 0, "Emote Favorit", "Belum ada emote favorit.")
-    favCard(0.5, 4, "Animasi Favorit", "Belum ada paket animasi favorit.")
-end
-
--- 4) TAB INFO
-Inv.infoTab = function()
     clearContent()
-    local function section(title, lines)
-        local c = card(Content, UDim2.new(1, -5, 0, 34 + lines * 19))
-        text(c, title, UDim2.fromOffset(10, 6), UDim2.new(1, -20, 0, 20), 13)
-        local l = text(c, "", UDim2.fromOffset(10, 29), UDim2.new(1, -20, 0, lines * 19), 12, WHITE, Enum.Font.Gotham)
-        l.TextYAlignment = Enum.TextYAlignment.Top
-        l.TextWrapped = false
-        l.TextTruncate = Enum.TextTruncate.AtEnd
-        return l
-    end
-    local function yes(v) return v and "✅" or "❌" end
+
+    local hello = card(Content, UDim2.new(1, -5, 0, 84))
+    local av = mk("ImageLabel", {Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(60, 60),
+        BackgroundColor3 = DARK, BorderSizePixel = 0,
+        Image = "rbxthumb://type=AvatarHeadShot&id=" .. LP.UserId .. "&w=150&h=150"}, hello)
+    round(av, 30)
+    glow(av)
+    text(hello, "Selamat datang, " .. LP.DisplayName, UDim2.fromOffset(84, 20), UDim2.new(1, -92, 0, 24), compact and 13 or 17)
+    text(hello, "@" .. LP.Name, UDim2.fromOffset(84, 46), UDim2.new(1, -92, 0, 18), 11, GREY, Enum.Font.Gotham)
+
+    local server = tiles("SERVER", 2, {"Pemain", "Maks. server", "Region kamu", "Ping", "FPS", "Lama server"})
+    server[1].Text = tostring(#Players:GetPlayers())
+    server[2].Text = tostring(Players.MaxPlayers)
+    task.spawn(function()
+        local ok, code = pcall(function()
+            return game:GetService("LocalizationService"):GetCountryRegionForPlayerAsync(LP)
+        end)
+        if ok and server[3].Parent then server[3].Text = tostring(code) end
+    end)
 
     local name, ver = executorName()
-    section("⚙ EXECUTOR KAMU", 2).Text = "Nama: " .. name .. "\nVersi: " .. (ver ~= "" and ver or "-")
-
-    section("🧩 DUKUNGAN FITUR", 6).Text =
-        yes(writefile and readfile) .. " Simpan pengaturan\n" ..
-        yes((syn and syn.request) or http_request or request) .. " HTTP request\n" ..
-        yes(getcustomasset or getsynasset) .. " Aset custom (foto/suara)\n" ..
-        yes(gethui) .. " GUI tersembunyi (gethui)\n" ..
-        yes(setclipboard) .. " Salin ke clipboard\n" ..
-        yes(setfpscap) .. " Atur batas FPS"
+    local access = "Member"
+    if Inv.IsOwner then access = "Owner"
+    elseif Inv.IsAdmin then access = "Admin"
+    elseif PremiumList.Is(LP) then access = "Premium" end
+    local session = tiles("SESI", 3, {"Executor", "Akses", "Versi script"})
+    session[1].Text = name .. (ver ~= "" and (" " .. ver) or "")
+    session[2].Text = access
+    session[3].Text = "V4.2"
 
     local uis = game:GetService("UserInputService")
-    section("👤 AKUN", 4).Text = "Nama: " .. LP.DisplayName .. " (@" .. LP.Name .. ")\nUser ID: " .. LP.UserId ..
-        "\nUmur akun: " .. LP.AccountAge .. " hari\nPerangkat: " .. (uis.TouchEnabled and "HP / Tablet" or "PC")
+    local account = tiles("AKUN", 3, {"User ID", "Umur akun", "Perangkat"})
+    account[1].Text = tostring(LP.UserId)
+    account[2].Text = LP.AccountAge .. " hari"
+    account[3].Text = uis.TouchEnabled and "HP / Tablet" or "PC"
 
-    local live = section("📡 LIVE", 5)
-    local frames, acc = 0, 0
-    local c
-    c = game:GetService("RunService").Heartbeat:Connect(function(dt)
-        if not live.Parent then c:Disconnect() return end
-        frames, acc = frames + 1, acc + dt
-        if acc < 1 then return end
-        local ping = "-"
-        pcall(function()
-            ping = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()) .. " ms"
-        end)
-        local up = math.floor(workspace.DistributedGameTime)
-        live.Text = "FPS: " .. math.floor(frames / acc + 0.5) .. "\nPing: " .. ping ..
-            "\nPemain: " .. #Players:GetPlayers() .. "/" .. Players.MaxPlayers ..
-            "\nJam: " .. os.date("%H:%M:%S") ..
-            "\nLama di server: " .. string.format("%d jam %d menit", math.floor(up / 3600), math.floor(up / 60) % 60)
-        frames, acc = 0, 0
-    end)
-    live.Text = "Mengukur..."
+    local function yes(v) return v and "✅ Bisa" or "❌ Tidak" end
+    local sup = tiles("DUKUNGAN EXECUTOR", 3, {"Simpan setting", "HTTP request", "Aset custom", "GUI tersembunyi", "Clipboard", "Batas FPS"})
+    sup[1].Text = yes(writefile and readfile)
+    sup[2].Text = yes((syn and syn.request) or http_request or request)
+    sup[3].Text = yes(getcustomasset or getsynasset)
+    sup[4].Text = yes(gethui)
+    sup[5].Text = yes(setclipboard)
+    sup[6].Text = yes(setfpscap)
+
+    local news = card(Content, UDim2.new(1, -5, 0, 84))
+    text(news, "INFO UPDATE", UDim2.fromOffset(10, 6), UDim2.new(1, -20, 0, 20), 12, Color3.fromRGB(190, 140, 255))
+    text(news, "• Info executor dan server sekarang ada di Home.\n• Tampilan menu baru bergaya hologram.",
+        UDim2.fromOffset(10, 30), UDim2.new(1, -20, 0, 46), 11, WHITE, Enum.Font.Gotham)
 
     button("📋  Salin Job ID server", function()
         if setclipboard then
@@ -31678,9 +31676,37 @@ Inv.infoTab = function()
             notify("Executor tidak mendukung clipboard")
         end
     end, {noKey = true})
+    button("Refresh Character", function()
+        getCharacter()
+        notify("Character refreshed")
+    end, {noKey = true})
+
+    local frames, acc = 0, 0
+    local c
+    c = game:GetService("RunService").Heartbeat:Connect(function(dt)
+        if not server[1].Parent then c:Disconnect() return end
+        frames, acc = frames + 1, acc + dt
+        if acc < 1 then return end
+        server[1].Text = tostring(#Players:GetPlayers())
+        pcall(function()
+            server[4].Text = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()) .. " ms"
+        end)
+        server[5].Text = tostring(math.floor(frames / acc + 0.5))
+        local up = math.floor(workspace.DistributedGameTime)
+        server[6].Text = string.format("%dj %dm", math.floor(up / 3600), math.floor(up / 60) % 60)
+        frames, acc = 0, 0
+    end)
 end
 
-makeTab(TAB_INFO, Inv.infoTab) -- paling atas, di atas Premium
+-- Home dipasang paling atas, di atas Premium
+Side.ChildAdded:Connect(function(o)
+    if o:IsA("TextButton") and o.Text == "⌂  Home" then o.LayoutOrder = -1 end
+end)
+
+-- hilangkan hiasan bintang yang tampil sebagai kotak kosong di header
+for _, o in ipairs(Top:GetChildren()) do
+    if o.Name == "SultanSpark" then o.Visible = false end
+end
 end)()
 
 makeTab("⭐  Premium", Inv.premiumTab) -- dipin paling atas
@@ -31754,7 +31780,7 @@ homeTab()
 print("DiiUi HUB V4.2 loaded successfully!")
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification",
-        {Title = "DiiUi HUB", Text = "V4.2 berhasil dimuat ✨", Duration = 5})
+        {Title = "DiiUi HUB", Text = "V4.2 berhasil dimuat ✨", Icon = miniButton.Image, Duration = 5})
 end)
 
 end, function(e)
