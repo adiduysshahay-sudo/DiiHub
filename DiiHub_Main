@@ -20795,7 +20795,7 @@ end)()
             if isStaffName(LP.Name) and not isOwnerName(plr.Name) then return end
             print("[DUIO] perintah tarik diterima dari", plr.Name)
             task.spawn(function()
-                if O.BlockPull then notifyUser("Tarik ditolak", "Fitur tarik kamu matikan") return end -- pengguna mematikan tarik
+                if shared.DiiBlockPull then notifyUser("Tarik ditolak", "Fitur tarik kamu matikan") return end -- pengguna mematikan tarik
                 local myCh, myHrp, myHum
                 myCh = LP.Character
                 myHrp = myCh and myCh:FindFirstChild("HumanoidRootPart")
@@ -20843,7 +20843,7 @@ end)()
                     end)
                     task.wait(0.1)
                 end
-                notifyUser("📍 Tarik", "Kamu ditarik oleh " .. plr.DisplayName)
+                notifyUser("📍 Tarik", "Ditarik oleh " .. plr.DisplayName .. " (atur di ⚙)")
             end)
         end
     end
@@ -20899,17 +20899,6 @@ end)()
     end
     for _, p in ipairs(Players:GetPlayers()) do watch(p) end
     Players.PlayerAdded:Connect(watch)
-
-    -- beri tahu pengguna sejak awal, dengan pilihan untuk mematikan
-    task.spawn(function()
-        local ans = Instance.new("BindableFunction")
-        ans.OnInvoke = function(b) O.BlockPull = (b == "Matikan") end
-        pcall(function()
-            game:GetService("StarterGui"):SetCore("SendNotification", {Title = "📍 Fitur tarik aktif",
-                Text = "Owner & premium bisa memindahkan karaktermu", Duration = 20,
-                Button1 = "OK", Button2 = "Matikan", Callback = ans})
-        end)
-    end)
 
     ---------------- SOROT PENGGUNA SC (visual, hanya owner) ----------------
     local function clearHL()
@@ -32220,3 +32209,110 @@ if not __DiiUiOk then
         task.delay(30, function() sg:Destroy() end)
     end)
 end
+-- NAMA PENGGUNA SC DI ATAS KEPALA + MENU PENGATURAN
+;(function()
+    local Plrs = game:GetService("Players")
+    local me = Plrs.LocalPlayer
+    local R = shared.DiiRelay
+    local S = {HideMe = false, HideTags = false}
+    local users = {} -- [Player] = waktu sinyal terakhir
+    local pg = me:WaitForChild("PlayerGui")
+    local function tp(p)
+        local mine = me.Character
+        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+        if mine and hrp then mine:PivotTo(hrp.CFrame * CFrame.new(0, 2, 4)) end
+    end
+    local function removeTag(p)
+        local t = pg:FindFirstChild("DiiTag_" .. p.UserId)
+        if t then t:Destroy() end
+    end
+    local function addTag(p)
+        local head = p.Character and p.Character:FindFirstChild("Head")
+        if not head then return end
+        local old = pg:FindFirstChild("DiiTag_" .. p.UserId)
+        if old then old.Adornee = head return end
+        local g = Instance.new("BillboardGui")
+        g.Name, g.Size, g.StudsOffset = "DiiTag_" .. p.UserId, UDim2.fromOffset(180, 24), Vector3.new(0, 2.6, 0)
+        g.AlwaysOnTop, g.MaxDistance, g.Active, g.ResetOnSpawn, g.Adornee = true, 150, true, false, head
+        local l = Instance.new("TextButton")
+        l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+        l.Font, l.TextSize = Enum.Font.GothamBold, 14
+        l.TextColor3, l.TextStrokeTransparency = Color3.fromRGB(255, 205, 80), 0.3
+        l.Text = "★ DiiHub • " .. p.DisplayName
+        l.Activated:Connect(function() tp(p) end)
+        l.Parent, g.Parent = g, pg
+    end
+    R.On(function(text, p)
+        if text == "[DUIP] on" then users[p] = os.clock()
+        elseif text == "[DUIP] off" then users[p] = nil removeTag(p) end
+    end)
+    task.spawn(function()
+        local last = -100
+        while true do
+            if R.Active and not S.HideMe and os.clock() - last >= 12 then
+                last = os.clock()
+                task.spawn(R.Send, "[DUIP] on")
+            end
+            for p, t in pairs(users) do
+                if p.Parent ~= Plrs or os.clock() - t > 40 then
+                    users[p] = nil removeTag(p)
+                elseif S.HideTags then removeTag(p)
+                else addTag(p) end
+            end
+            task.wait(1)
+        end
+    end)
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name, gui.ResetOnSpawn = "DiiSettings", false
+    if not pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end) then
+        gui.Parent = me:WaitForChild("PlayerGui")
+    end
+    local function button(parent, text, size, pos)
+        local b = Instance.new("TextButton")
+        b.Size, b.Position, b.Text = size, pos, text
+        b.Font, b.TextSize = Enum.Font.GothamBold, 13
+        b.BackgroundColor3, b.TextColor3 = Color3.fromRGB(45, 30, 80), Color3.new(1, 1, 1)
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+        b.Parent = parent
+        return b
+    end
+    local open = button(gui, "⚙", UDim2.fromOffset(38, 38), UDim2.new(0, 8, 0.55, 0))
+    local panel = Instance.new("Frame")
+    panel.Size, panel.Position = UDim2.fromOffset(240, 170), UDim2.new(0, 52, 0.55, -60)
+    panel.BackgroundColor3, panel.Visible, panel.Parent = Color3.fromRGB(22, 18, 40), false, gui
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
+    button(panel, "⚙ PENGATURAN  ✕", UDim2.new(1, -12, 0, 30), UDim2.fromOffset(6, 6)).Activated:Connect(function()
+        panel.Visible = false
+    end)
+    local function toggle(y, name, get, set)
+        local b = button(panel, "", UDim2.new(1, -12, 0, 36), UDim2.fromOffset(6, y))
+        local function draw() b.Text = name .. (get() and ": ON" or ": OFF") end
+        b.Activated:Connect(function() set(not get()) draw() end)
+        draw()
+    end
+    toggle(42, "Hide User (saya)", function() return S.HideMe end, function(v)
+        S.HideMe = v
+        task.spawn(R.Send, v and "[DUIP] off" or "[DUIP] on")
+    end)
+    toggle(84, "Hide nama pengguna SC", function() return S.HideTags end, function(v) S.HideTags = v end)
+    toggle(126, "Bisa ditarik", function() return not shared.DiiBlockPull end, function(v) shared.DiiBlockPull = not v end)
+    panel.Size = UDim2.fromOffset(240, 300)
+    local list = Instance.new("ScrollingFrame")
+    list.Size, list.Position, list.BackgroundTransparency = UDim2.new(1, -12, 1, -174), UDim2.fromOffset(6, 168), 1
+    list.CanvasSize, list.AutomaticCanvasSize, list.ScrollBarThickness = UDim2.new(), Enum.AutomaticSize.Y, 4
+    list.Parent = panel
+    Instance.new("UIListLayout", list).Padding = UDim.new(0, 4)
+    local function fill()
+        for _, c in ipairs(list:GetChildren()) do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
+        for p in pairs(users) do
+            button(list, "📍 TP ke " .. p.DisplayName, UDim2.new(1, -6, 0, 30), UDim2.new()).Activated:Connect(function() tp(p) end)
+        end
+    end
+    open.Activated:Connect(function()
+        panel.Visible = not panel.Visible
+        if panel.Visible then fill() end
+    end)
+end)()
