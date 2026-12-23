@@ -963,6 +963,7 @@ miniButton.ScaleType = Enum.ScaleType.Crop
 miniButton.Visible = false
 miniButton.ZIndex = 5
 local logoImage = resolveLogo()
+shared.DiiLogo = logoImage
 if logoImage then
     miniButton.Image = logoImage
 else
@@ -21364,7 +21365,7 @@ end)()
                         g.Adornee = head
                         g.AlwaysOnTop = true
                         g.Size = UDim2.fromOffset(160, 34)
-                        g.StudioOffset = Vector3.new(0, 2.3, 0)
+                        g.StudsOffset = Vector3.new(0, 2.3, 0)
                         local t = Instance.new("TextLabel")
                         t.Size = UDim2.fromScale(1, 1)
                         t.BackgroundTransparency = 1
@@ -32136,6 +32137,9 @@ makeTab("🕺  New Animation and Emote", Inv.newEmoteTab)
 makeTab("🔪  VD", Inv.vdTab)
 makeTab("🎵  Musik", Inv.musicTab)
 makeTab("🌐  Server & Pengguna", Inv.serverPenggunaTab)
+-- jembatan untuk menu Pengaturan & logo kepala (kodenya ada di luar fungsi utama)
+shared.DiiUI = {clearContent = clearContent, label = label, button = button,
+    isPremium = function(p) return PremiumList.Is(p) end}
 makeTab("⚙  Pengaturan", function() if shared.DiiSettingsTab then shared.DiiSettingsTab() end end)
 makeTab("⌨  Keybind", Inv.keybindTab)
 makeTab("💾  Auto Save", Inv.saveTab)
@@ -32215,7 +32219,17 @@ end
     local Plrs = game:GetService("Players")
     local me = Plrs.LocalPlayer
     local R = shared.DiiRelay
-    local S = {HideMe = false, HideTags = false}
+    local S = {HideMe = false, HideTags = false, HideSelf = false}
+    local Http = game:GetService("HttpService")
+    local FILE = "DiiUi_Logo.json"
+    pcall(function()
+        for k, v in pairs(Http:JSONDecode(readfile(FILE))) do
+            if S[k] ~= nil then S[k] = v == true end
+        end
+    end)
+    local function save() pcall(function() writefile(FILE, Http:JSONEncode(S)) end) end
+    shared.DiiTagGen = (shared.DiiTagGen or 0) + 1 -- script dijalankan ulang: loop lama berhenti
+    local gen = shared.DiiTagGen
     local users = {} -- [Player] = waktu sinyal terakhir
     local pg = me:WaitForChild("PlayerGui")
     local lastPos, anchors = {}, {} -- posisi kiriman, dipakai kalau karakter jauh belum dimuat
@@ -32248,15 +32262,26 @@ end
         local old = pg:FindFirstChild("DiiTag_" .. p.UserId)
         if old then old.Adornee = head return end
         local g = Instance.new("BillboardGui")
-        g.Name, g.Size, g.StudsOffset = "DiiTag_" .. p.UserId, UDim2.fromOffset(180, 24), Vector3.new(0, 2.6, 0)
+        g.Name, g.Size = "DiiTag_" .. p.UserId, UDim2.fromOffset(52, 52)
+        g.StudsOffset, g.SizeOffset = Vector3.new(0, 2.3, 0), Vector2.new(0, 0.5)
         g.AlwaysOnTop, g.MaxDistance, g.Active, g.ResetOnSpawn, g.Adornee = true, 1000000, true, false, head
-        local l = Instance.new("TextButton")
-        l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
-        l.Font, l.TextSize = Enum.Font.GothamBold, 14
-        l.TextColor3, l.TextStrokeTransparency = Color3.fromRGB(255, 205, 80), 0.3
-        l.Text = "★ DiiHub • " .. p.DisplayName
-        l.Activated:Connect(function() tp(p) end)
-        l.Parent, g.Parent = g, pg
+        -- emas = premium, biru = pengguna biasa
+        local warna = shared.DiiUI.isPremium(p) and Color3.fromRGB(255, 196, 45) or Color3.fromRGB(60, 180, 255)
+        local b = Instance.new("ImageButton")
+        b.AnchorPoint, b.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+        b.Size = UDim2.new(1, -6, 1, -6) -- sisakan ruang untuk garis lingkaran
+        b.BackgroundColor3, b.AutoButtonColor = Color3.fromRGB(30, 10, 25), false
+        b.Image, b.ScaleType = shared.DiiLogo or "", Enum.ScaleType.Crop
+        Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+        local ring = Instance.new("UIStroke")
+        ring.Color, ring.Thickness, ring.Parent = warna, 3, b
+        if not shared.DiiLogo then -- executor tanpa getcustomasset
+            local l = Instance.new("TextLabel")
+            l.Size, l.BackgroundTransparency, l.Text = UDim2.fromScale(1, 1), 1, "Dii"
+            l.Font, l.TextSize, l.TextColor3, l.Parent = Enum.Font.GothamBold, 18, warna, b
+        end
+        if p ~= me then b.Activated:Connect(function() tp(p) end) end
+        b.Parent, g.Parent = g, pg
     end
     R.On(function(text, p)
         if text:sub(1, 9) == "[DUIP] on" then
@@ -32272,7 +32297,7 @@ end
     end
     task.spawn(function()
         local last = -100
-        while true do
+        while shared.DiiTagGen == gen do
             if R.Active and not S.HideMe and os.clock() - last >= 5 then
                 last = os.clock()
                 task.spawn(R.Send, hello())
@@ -32283,27 +32308,44 @@ end
                 elseif S.HideTags then removeTag(p)
                 else addTag(p) end
             end
+            if S.HideTags or S.HideSelf then removeTag(me) else addTag(me) end
             task.wait(1)
         end
     end)
 
     shared.DiiSettingsTab = function()
-        clearContent()
-        label("⚙ PENGATURAN")
+        local ui = shared.DiiUI
+        ui.clearContent()
+        ui.label("⚙ PENGATURAN")
         local function toggle(name, get, set)
             local b
             local function text() return name .. (get() and ": ON" or ": OFF") end
-            b = button(text(), function() set(not get()) b.Text = text() end, {noKey = true})
+            b = ui.button(text(), function() set(not get()) save() b.Text = text() end, {noKey = true})
         end
-        toggle("Hide User (saya)", function() return S.HideMe end, function(v)
+        ui.label("🖼 LOGO DI ATAS KEPALA")
+        toggle("Tampilkan semua logo", function() return not S.HideTags end, function(v)
+            S.HideTags = not v
+            if S.HideTags then
+                for p in pairs(users) do removeTag(p) end
+                removeTag(me)
+            else
+                for p in pairs(users) do addTag(p) end
+                if not S.HideSelf then addTag(me) end
+            end
+        end)
+        toggle("Tampilkan logo saya (di layarku)", function() return not S.HideSelf end, function(v)
+            S.HideSelf = not v
+            if v and not S.HideTags then addTag(me) else removeTag(me) end
+        end)
+        ui.label("👤 PRIVASI")
+        toggle("Sembunyikan logo saya dari pengguna lain", function() return S.HideMe end, function(v)
             S.HideMe = v
             task.spawn(R.Send, v and "[DUIP] off" or hello())
         end)
-        toggle("Hide nama pengguna SC", function() return S.HideTags end, function(v) S.HideTags = v end)
         toggle("Bisa ditarik", function() return not shared.DiiBlockPull end, function(v) shared.DiiBlockPull = not v end)
-        label("📍 TP KE PENGGUNA SC")
+        ui.label("📍 TP KE PENGGUNA SC")
         for p in pairs(users) do
-            button("📍 TP ke " .. p.DisplayName, function() tp(p) end, {noKey = true})
+            ui.button("📍 TP ke " .. p.DisplayName, function() tp(p) end, {noKey = true})
         end
     end
 end)()
