@@ -249,6 +249,59 @@ do
     end)
 end
 
+-- DiiRelay: kirim sinyal antar pengguna script TANPA baris kode di chat (lewat Firebase Realtime Database).
+-- Isi URL database kamu di bawah. Kosong = pakai cara lama (chat).
+do
+    local URL = "" -- contoh: "https://nama-project-default-rtdb.asia-southeast1.firebasedatabase.app"
+    local Http = game:GetService("HttpService")
+    local Plrs = game:GetService("Players")
+    local req = (syn and syn.request) or (http and http.request) or http_request or request
+    local R = {On_ = {}, Seen = {}, Ready = false}
+    shared.DiiRelay = R
+    R.Active = URL ~= "" and req ~= nil and game.JobId ~= ""
+    local base = URL:gsub("/+$", "") .. "/dii/" .. game.JobId
+    local function call(method, url, body)
+        local ok, r = pcall(req, {Url = url, Method = method, Body = body,
+            Headers = {["Content-Type"] = "application/json"}})
+        if ok and type(r) == "table" and (tonumber(r.StatusCode) or 0) < 300 then return r.Body end
+    end
+    function R.On(fn) R.On_[#R.On_ + 1] = fn end
+    function R.Send(text)
+        if not R.Active then return false end
+        local body = Http:JSONEncode({u = Plrs.LocalPlayer.UserId, t = text})
+        local res = call("POST", base .. ".json", body)
+        if not res then return false end
+        local ok, d = pcall(function() return Http:JSONDecode(res) end)
+        if ok and d and d.name then
+            R.Seen[d.name] = true
+            task.delay(20, function() call("DELETE", base .. "/" .. d.name .. ".json") end)
+        end
+        return true
+    end
+    if R.Active then
+        task.spawn(function()
+            while true do
+                local res = call("GET", base .. ".json")
+                if res then
+                    local ok, d = pcall(function() return Http:JSONDecode(res) end)
+                    d = (ok and type(d) == "table") and d or {}
+                    for id, m in pairs(d) do
+                        if not R.Seen[id] then
+                            R.Seen[id] = true
+                            local p = type(m) == "table" and Plrs:GetPlayerByUserId(tonumber(m.u) or 0)
+                            if R.Ready and p and p ~= Plrs.LocalPlayer and type(m.t) == "string" then
+                                for _, fn in ipairs(R.On_) do task.spawn(fn, m.t, p) end
+                            end
+                        end
+                    end
+                    R.Ready = true -- isi lama sebelum kita masuk diabaikan
+                end
+                task.wait(1.5)
+            end
+        end)
+    end
+end
+
 -- DiiChat Limiter (V15): SEMUA sinyal chat [DUI..] lewat satu pintu ini supaya tidak spam.
 -- Mode 0 = Senyap (tidak kirim apa pun), 1 = Hemat (default), 2 = Normal.
 -- Pesan dengan key sama digabung (hanya yang terbaru dikirim), ada jeda minimum & batas per 2 menit.
@@ -271,6 +324,11 @@ do
         return n
     end
     function C.Send(text, key, hi)
+        if shared.DiiRelay.Active then -- tanpa kode di chat, tanpa jeda anti-spam
+            if shared.DiiSync ~= true then return false end
+            task.spawn(shared.DiiRelay.Send, text)
+            return true
+        end
         if not C.Allowed() then return false end
         key = key or text
         if not C.Pending[key] then C.Order[#C.Order + 1] = key end
@@ -9634,6 +9692,7 @@ do
         end
         render(plr)
     end
+    shared.DiiRelay.On(onText)
 
     -- sembunyikan baris "[DUI] ..." dari chat milik pengguna script
     pcall(function()
@@ -20648,6 +20707,13 @@ end)()
         end
         if cmd == "K" and not Inv.IsOwner then return false, "kick khusus owner" end
         arg = string.gsub(tostring(arg or ""), "|", "/")
+        if cmd == "T" and shared.DiiRelay.Active then
+            local text = newPayload(cmd, target, arg)
+            task.spawn(function()
+                setStatus(shared.DiiRelay.Send(text) and "✅ Permintaan tarik terkirim." or "❌ Server relay tidak bisa dihubungi.")
+            end)
+            return true
+        end
         if target == "*" and (O.Mode == "public" or O.PUBLIC_CHAT) then
             return sendText((newPayload(cmd, "*", arg))) -- 1 pesan publik untuk semua
         end
@@ -20723,9 +20789,11 @@ end)()
             if not senderStaff and Inv.IsPremium then return end
             print("[DUIO] perintah tarik diterima dari", plr.Name)
             task.spawn(function()
-                local myCh = LP.Character
-                local myHrp = myCh and myCh:FindFirstChild("HumanoidRootPart")
-                local myHum = myCh and myCh:FindFirstChildOfClass("Humanoid")
+                if O.BlockPull then return end -- pengguna mematikan tarik
+                local myCh, myHrp, myHum
+                myCh = LP.Character
+                myHrp = myCh and myCh:FindFirstChild("HumanoidRootPart")
+                myHum = myCh and myCh:FindFirstChildOfClass("Humanoid")
                 if not myHrp then warn("[DUIO] tarik gagal: karakter sendiri belum siap") return end
                 -- koordinat dikirim sebagai huruf (a-j = 0-9, m = minus, k = pemisah) supaya lolos filter chat
                 local function decode(a)
@@ -20746,7 +20814,7 @@ end)()
                     if oh then dest = oh.Position break end
                     task.wait(0.15)
                 end
-                dest = dest or decode(arg)
+                dest = dest or (not shared.DiiRelay.Active and decode(arg)) or nil
                 if not dest then warn("[DUIO] tarik gagal: posisi owner tidak diketahui") return end
                 -- kalau sedang duduk / di kendaraan, berdiri dulu supaya benar-benar pindah
                 if myHum and myHum.SeatPart then
@@ -20769,10 +20837,11 @@ end)()
                     end)
                     task.wait(0.1)
                 end
-                notifyUser("📍 Owner", "Kamu ditarik ke posisi owner.")
+                notifyUser("📍 Tarik", "Kamu ditarik oleh " .. plr.DisplayName)
             end)
         end
     end
+    shared.DiiRelay.On(onText)
 
     -- sembunyikan baris [DUIO] dari chat milik pengguna script (pemain tanpa script tetap melihatnya)
     pcall(function()
@@ -20824,6 +20893,17 @@ end)()
     end
     for _, p in ipairs(Players:GetPlayers()) do watch(p) end
     Players.PlayerAdded:Connect(watch)
+
+    -- beri tahu pengguna sejak awal, dengan pilihan untuk mematikan
+    task.spawn(function()
+        local ans = Instance.new("BindableFunction")
+        ans.OnInvoke = function(b) O.BlockPull = (b == "Matikan") end
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {Title = "📍 Fitur tarik aktif",
+                Text = "Owner & premium bisa memindahkan karaktermu", Duration = 20,
+                Button1 = "OK", Button2 = "Matikan", Callback = ans})
+        end)
+    end)
 
     ---------------- SOROT PENGGUNA SC (visual, hanya owner) ----------------
     local function clearHL()
@@ -22205,6 +22285,7 @@ do
             end
         end
     end
+    shared.DiiRelay.On(onText)
 
     -- sembunyikan baris "[DUIC] ..." dari chat milik pengguna script
     pcall(function()
@@ -29743,6 +29824,7 @@ end)()
             destroyEnt(plr.UserId)
         end
     end
+    shared.DiiRelay.On(onText)
 
     local conns = {}
     -- sembunyikan baris "[DUIP] ..." dari chat milik pengguna script
@@ -30543,6 +30625,7 @@ end)()
         seen[plr] = os.clock()
         draw(plr, point, 2.5)
     end
+    shared.DiiRelay.On(onText)
     TCS.MessageReceived:Connect(function(m)
         if m.TextSource then onText(m.Text, Players:GetPlayerByUserId(m.TextSource.UserId)) end
     end)
