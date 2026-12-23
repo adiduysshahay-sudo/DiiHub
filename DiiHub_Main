@@ -32218,23 +32218,38 @@ end
     local S = {HideMe = false, HideTags = false}
     local users = {} -- [Player] = waktu sinyal terakhir
     local pg = me:WaitForChild("PlayerGui")
+    local lastPos, anchors = {}, {} -- posisi kiriman, dipakai kalau karakter jauh belum dimuat
     local function tp(p)
         local mine = me.Character
         local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if mine and hrp then mine:PivotTo(hrp.CFrame * CFrame.new(0, 2, 4)) end
+        local cf = hrp and hrp.CFrame or (lastPos[p] and CFrame.new(lastPos[p]))
+        if mine and cf then mine:PivotTo(cf * CFrame.new(0, 2, 4)) end
+    end
+    local function anchor(p)
+        if not lastPos[p] then return end
+        local a = anchors[p]
+        if not a then
+            a = Instance.new("Attachment")
+            a.Parent = workspace.Terrain
+            anchors[p] = a
+        end
+        a.WorldPosition = lastPos[p]
+        return a
     end
     local function removeTag(p)
         local t = pg:FindFirstChild("DiiTag_" .. p.UserId)
         if t then t:Destroy() end
+        if anchors[p] then anchors[p]:Destroy() anchors[p] = nil end
     end
     local function addTag(p)
         local head = p.Character and p.Character:FindFirstChild("Head")
+        head = head or anchor(p)
         if not head then return end
         local old = pg:FindFirstChild("DiiTag_" .. p.UserId)
         if old then old.Adornee = head return end
         local g = Instance.new("BillboardGui")
         g.Name, g.Size, g.StudsOffset = "DiiTag_" .. p.UserId, UDim2.fromOffset(180, 24), Vector3.new(0, 2.6, 0)
-        g.AlwaysOnTop, g.MaxDistance, g.Active, g.ResetOnSpawn, g.Adornee = true, 150, true, false, head
+        g.AlwaysOnTop, g.MaxDistance, g.Active, g.ResetOnSpawn, g.Adornee = true, 1000000, true, false, head
         local l = Instance.new("TextButton")
         l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
         l.Font, l.TextSize = Enum.Font.GothamBold, 14
@@ -32244,15 +32259,23 @@ end
         l.Parent, g.Parent = g, pg
     end
     R.On(function(text, p)
-        if text == "[DUIP] on" then users[p] = os.clock()
+        if text:sub(1, 9) == "[DUIP] on" then
+            users[p] = os.clock()
+            local x, y, z = text:match("on (%-?%d+) (%-?%d+) (%-?%d+)")
+            if x then lastPos[p] = Vector3.new(tonumber(x), tonumber(y), tonumber(z)) end
         elseif text == "[DUIP] off" then users[p] = nil removeTag(p) end
     end)
+    local function hello()
+        local h = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+        local v = h and h.Position
+        return v and string.format("[DUIP] on %d %d %d", v.X, v.Y, v.Z) or "[DUIP] on"
+    end
     task.spawn(function()
         local last = -100
         while true do
-            if R.Active and not S.HideMe and os.clock() - last >= 12 then
+            if R.Active and not S.HideMe and os.clock() - last >= 5 then
                 last = os.clock()
-                task.spawn(R.Send, "[DUIP] on")
+                task.spawn(R.Send, hello())
             end
             for p, t in pairs(users) do
                 if p.Parent ~= Plrs or os.clock() - t > 40 then
@@ -32274,7 +32297,7 @@ end
         end
         toggle("Hide User (saya)", function() return S.HideMe end, function(v)
             S.HideMe = v
-            task.spawn(R.Send, v and "[DUIP] off" or "[DUIP] on")
+            task.spawn(R.Send, v and "[DUIP] off" or hello())
         end)
         toggle("Hide nama pengguna SC", function() return S.HideTags end, function(v) S.HideTags = v end)
         toggle("Bisa ditarik", function() return not shared.DiiBlockPull end, function(v) shared.DiiBlockPull = not v end)
