@@ -252,7 +252,7 @@ end
 -- DiiRelay: kirim sinyal antar pengguna script TANPA baris kode di chat (lewat Firebase Realtime Database).
 -- Isi URL database kamu di bawah. Kosong = pakai cara lama (chat).
 do
-    local URL = "" -- contoh: "https://nama-project-default-rtdb.asia-southeast1.firebasedatabase.app"
+    local URL = "https://diihub-default-rtdb.asia-southeast1.firebasedatabase.app" -- contoh: "https://nama-project-default-rtdb.asia-southeast1.firebasedatabase.app"
     local Http = game:GetService("HttpService")
     local Plrs = game:GetService("Players")
     local req = (syn and syn.request) or (http and http.request) or http_request or request
