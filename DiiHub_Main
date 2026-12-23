@@ -264,6 +264,7 @@ do
         local ok, r = pcall(req, {Url = url, Method = method, Body = body,
             Headers = {["Content-Type"] = "application/json"}})
         if ok and type(r) == "table" and (tonumber(r.StatusCode) or 0) < 300 then return r.Body end
+        R.Err = ok and type(r) == "table" and ("kode " .. tostring(r.StatusCode)) or tostring(r)
     end
     function R.On(fn) R.On_[#R.On_ + 1] = fn end
     function R.Send(text)
@@ -278,6 +279,16 @@ do
         end
         return true
     end
+    local function info(text)
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {Title = "DiiRelay", Text = text, Duration = 10})
+        end)
+    end
+    task.delay(6, function()
+        if not R.Active then info("MATI: executor tidak punya request()")
+        elseif R.Ready then info("Server tersambung")
+        else info("GAGAL tersambung: " .. tostring(R.Err)) end
+    end)
     if R.Active then
         task.spawn(function()
             while true do
@@ -20708,11 +20719,8 @@ end)()
         if cmd == "K" and not Inv.IsOwner then return false, "kick khusus owner" end
         arg = string.gsub(tostring(arg or ""), "|", "/")
         if cmd == "T" and shared.DiiRelay.Active then
-            local text = newPayload(cmd, target, arg)
-            task.spawn(function()
-                setStatus(shared.DiiRelay.Send(text) and "✅ Perintah tarik terkirim." or "❌ Server relay tidak bisa dihubungi.")
-            end)
-            return true
+            if shared.DiiRelay.Send((newPayload(cmd, target, arg))) then return true end
+            return false, "server: " .. tostring(shared.DiiRelay.Err)
         end
         if target == "*" and (O.Mode == "public" or O.PUBLIC_CHAT) then
             return sendText((newPayload(cmd, "*", arg))) -- 1 pesan publik untuk semua
@@ -20785,11 +20793,9 @@ end)()
         elseif cmd == "T" then
             -- TARIK: karakter pengguna dipindah ke posisi owner (owner tidak bisa ditarik admin)
             if isStaffName(LP.Name) and not isOwnerName(plr.Name) then return end
-            -- pengguna premium biasa hanya bisa menarik pengguna biasa (bukan sesama premium)
-            if not senderStaff and Inv.IsPremium then return end
             print("[DUIO] perintah tarik diterima dari", plr.Name)
             task.spawn(function()
-                if O.BlockPull then return end -- pengguna mematikan tarik
+                if O.BlockPull then notifyUser("Tarik ditolak", "Fitur tarik kamu matikan") return end -- pengguna mematikan tarik
                 local myCh, myHrp, myHum
                 myCh = LP.Character
                 myHrp = myCh and myCh:FindFirstChild("HumanoidRootPart")
@@ -21055,7 +21061,7 @@ end)()
                     O.Status = "⚠ Karaktermu belum siap."
                 else
                     local ok, e = send("T", p.Name, pa)
-                    O.Status = ok and ("✅ Perintah tarik dikirim ke @" .. p.Name) or ("❌ Gagal kirim chat: " .. tostring(e))
+                    O.Status = ok and ("✅ Tarik dikirim ke @" .. p.Name .. (shared.DiiRelay.Active and " (server)" or " (chat)")) or ("❌ Gagal kirim: " .. tostring(e))
                 end
                 st.Text = O.Status
             end, {noKey = true})
