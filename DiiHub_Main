@@ -20710,7 +20710,7 @@ end)()
         if cmd == "T" and shared.DiiRelay.Active then
             local text = newPayload(cmd, target, arg)
             task.spawn(function()
-                setStatus(shared.DiiRelay.Send(text) and "✅ Permintaan tarik terkirim." or "❌ Server relay tidak bisa dihubungi.")
+                setStatus(shared.DiiRelay.Send(text) and "✅ Perintah tarik terkirim." or "❌ Server relay tidak bisa dihubungi.")
             end)
             return true
         end
