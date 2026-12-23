@@ -20843,7 +20843,7 @@ end)()
                     end)
                     task.wait(0.1)
                 end
-                notifyUser("📍 Tarik", "Ditarik oleh " .. plr.DisplayName .. " (atur di ⚙)")
+                notifyUser("📍 Tarik", "Ditarik oleh " .. plr.DisplayName .. " (atur di Pengaturan)")
             end)
         end
     end
@@ -32136,6 +32136,7 @@ makeTab("🕺  New Animation and Emote", Inv.newEmoteTab)
 makeTab("🔪  VD", Inv.vdTab)
 makeTab("🎵  Musik", Inv.musicTab)
 makeTab("🌐  Server & Pengguna", Inv.serverPenggunaTab)
+makeTab("⚙  Pengaturan", function() if shared.DiiSettingsTab then shared.DiiSettingsTab() end end)
 makeTab("⌨  Keybind", Inv.keybindTab)
 makeTab("💾  Auto Save", Inv.saveTab)
 
@@ -32263,56 +32264,23 @@ end
         end
     end)
 
-    local gui = Instance.new("ScreenGui")
-    gui.Name, gui.ResetOnSpawn = "DiiSettings", false
-    if not pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end) then
-        gui.Parent = me:WaitForChild("PlayerGui")
-    end
-    local function button(parent, text, size, pos)
-        local b = Instance.new("TextButton")
-        b.Size, b.Position, b.Text = size, pos, text
-        b.Font, b.TextSize = Enum.Font.GothamBold, 13
-        b.BackgroundColor3, b.TextColor3 = Color3.fromRGB(45, 30, 80), Color3.new(1, 1, 1)
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-        b.Parent = parent
-        return b
-    end
-    local open = button(gui, "⚙", UDim2.fromOffset(38, 38), UDim2.new(0, 8, 0.55, 0))
-    local panel = Instance.new("Frame")
-    panel.Size, panel.Position = UDim2.fromOffset(240, 170), UDim2.new(0, 52, 0.55, -60)
-    panel.BackgroundColor3, panel.Visible, panel.Parent = Color3.fromRGB(22, 18, 40), false, gui
-    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
-    button(panel, "⚙ PENGATURAN  ✕", UDim2.new(1, -12, 0, 30), UDim2.fromOffset(6, 6)).Activated:Connect(function()
-        panel.Visible = false
-    end)
-    local function toggle(y, name, get, set)
-        local b = button(panel, "", UDim2.new(1, -12, 0, 36), UDim2.fromOffset(6, y))
-        local function draw() b.Text = name .. (get() and ": ON" or ": OFF") end
-        b.Activated:Connect(function() set(not get()) draw() end)
-        draw()
-    end
-    toggle(42, "Hide User (saya)", function() return S.HideMe end, function(v)
-        S.HideMe = v
-        task.spawn(R.Send, v and "[DUIP] off" or "[DUIP] on")
-    end)
-    toggle(84, "Hide nama pengguna SC", function() return S.HideTags end, function(v) S.HideTags = v end)
-    toggle(126, "Bisa ditarik", function() return not shared.DiiBlockPull end, function(v) shared.DiiBlockPull = not v end)
-    panel.Size = UDim2.fromOffset(240, 300)
-    local list = Instance.new("ScrollingFrame")
-    list.Size, list.Position, list.BackgroundTransparency = UDim2.new(1, -12, 1, -174), UDim2.fromOffset(6, 168), 1
-    list.CanvasSize, list.AutomaticCanvasSize, list.ScrollBarThickness = UDim2.new(), Enum.AutomaticSize.Y, 4
-    list.Parent = panel
-    Instance.new("UIListLayout", list).Padding = UDim.new(0, 4)
-    local function fill()
-        for _, c in ipairs(list:GetChildren()) do
-            if c:IsA("TextButton") then c:Destroy() end
+    shared.DiiSettingsTab = function()
+        clearContent()
+        label("⚙ PENGATURAN")
+        local function toggle(name, get, set)
+            local b
+            local function text() return name .. (get() and ": ON" or ": OFF") end
+            b = button(text(), function() set(not get()) b.Text = text() end, {noKey = true})
         end
+        toggle("Hide User (saya)", function() return S.HideMe end, function(v)
+            S.HideMe = v
+            task.spawn(R.Send, v and "[DUIP] off" or "[DUIP] on")
+        end)
+        toggle("Hide nama pengguna SC", function() return S.HideTags end, function(v) S.HideTags = v end)
+        toggle("Bisa ditarik", function() return not shared.DiiBlockPull end, function(v) shared.DiiBlockPull = not v end)
+        label("📍 TP KE PENGGUNA SC")
         for p in pairs(users) do
-            button(list, "📍 TP ke " .. p.DisplayName, UDim2.new(1, -6, 0, 30), UDim2.new()).Activated:Connect(function() tp(p) end)
+            button("📍 TP ke " .. p.DisplayName, function() tp(p) end, {noKey = true})
         end
     end
-    open.Activated:Connect(function()
-        panel.Visible = not panel.Visible
-        if panel.Visible then fill() end
-    end)
 end)()
