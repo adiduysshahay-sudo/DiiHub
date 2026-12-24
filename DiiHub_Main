@@ -32101,6 +32101,325 @@ for _, o in ipairs(Top:GetChildren()) do
 end
 end)()
 
+-- DiiMusic: pemutar baru, menggantikan isi tab Musik
+;(function()
+local function start()
+-- DiiMusic: pemutar lagu + cari + lirik sinkron (bisa berdiri sendiri)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Http = game:GetService("HttpService")
+local SoundService = game:GetService("SoundService")
+local AssetService = game:GetService("AssetService")
+local LP = Players.LocalPlayer
+
+if shared.DiiMusic then pcall(shared.DiiMusic.Destroy) end
+
+local FOLDER, SAVE = "DiiMusic", "DiiMusic_Library.json"
+local WHITE, GREY, ACCENT = Color3.new(1,1,1), Color3.fromRGB(150,160,158), Color3.fromRGB(105,240,205)
+local BG = Color3.fromRGB(12,20,19)
+local saved, lib, idx, tab, lines, active, token = {}, {}, 0, "lyrics", {}, 0, 0
+local offset, conns, refresh = 0, {}, nil
+
+pcall(function() saved = Http:JSONDecode(readfile(SAVE)) end)
+local function persist() pcall(function() writefile(SAVE, Http:JSONEncode(saved)) end) end
+
+local sound = Instance.new("Sound")
+sound.Name, sound.Volume, sound.Parent = "DiiMusicSound", 0.4, SoundService
+
+local function loadLibrary()
+    lib = {}
+    pcall(function()
+        if not isfolder(FOLDER) then makefolder(FOLDER) end
+        for _, path in ipairs(listfiles(FOLDER)) do
+            local name, ext = path:match("([^/\\]+)%.(%w+)$")
+            ext = ext and ext:lower()
+            if ext == "mp3" or ext == "ogg" or ext == "wav" then
+                local artist, title = name:match("^(.-)%s+%-%s+(.+)$")
+                lib[#lib+1] = {title = title or name, artist = artist or "File lokal", path = path}
+            end
+        end
+    end)
+    for _, s in ipairs(saved) do lib[#lib+1] = s end
+end
+
+-- UI ------------------------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "DiiMusicGui", false, 80
+if not pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end) then
+    gui.Parent = LP:WaitForChild("PlayerGui")
+end
+
+local function make(class, parent, props, radius)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    if radius then Instance.new("UICorner", o).CornerRadius = UDim.new(0, radius) end
+    return o
+end
+local function text(parent, str, size, pos, sz, color, bold)
+    return make("TextLabel", parent, {Text = str, TextSize = size, Position = pos, Size = sz,
+        BackgroundTransparency = 1, TextColor3 = color or WHITE, TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd, Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham})
+end
+local function btn(parent, str, pos, sz, fn, size)
+    local b = make("TextButton", parent, {Text = str, Position = pos, Size = sz, TextColor3 = WHITE,
+        BackgroundColor3 = WHITE, BackgroundTransparency = 0.93, Font = Enum.Font.GothamBold, TextSize = size or 13}, 10)
+    b.Activated:Connect(fn)
+    return b
+end
+local U, O = UDim2.new, UDim2.fromOffset
+
+local win = make("Frame", gui, {AnchorPoint = Vector2.new(0.5,0.5), Position = U(0.5,0,0.5,0),
+    Size = O(300,540), BackgroundColor3 = BG, BackgroundTransparency = 0.08, Active = true}, 26)
+make("UIStroke", win, {Color = ACCENT, Transparency = 0.82})
+local scale = make("UIScale", win, {})
+local function fit() local v = workspace.CurrentCamera.ViewportSize; scale.Scale = math.min(1, (v.Y-20)/540) end
+fit()
+conns[#conns+1] = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+
+local handle = make("TextButton", win, {Text = "━━━", TextColor3 = GREY, TextSize = 12,
+    BackgroundTransparency = 1, Size = U(1,0,0,24)})
+
+local pill = btn(gui, "♫", U(0.5,-110,0,8), O(220,34), function() win.Visible = not win.Visible end, 12)
+pill.BackgroundColor3, pill.BackgroundTransparency, pill.TextTruncate = BG, 0.1, Enum.TextTruncate.AtEnd
+
+local view = make("ScrollingFrame", win, {Position = O(16,28), Size = O(268,232), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 0, CanvasSize = O(0,0), AutomaticCanvasSize = Enum.AutomaticSize.Y})
+make("UIListLayout", view, {Padding = UDim.new(0,8), SortOrder = Enum.SortOrder.LayoutOrder})
+
+local titleL = text(win, "Belum ada lagu", 17, O(20,268), O(260,22), WHITE, true)
+local artistL = text(win, "-", 12, O(20,290), O(260,16), GREY)
+
+local function bar(y, x, w, onSet)
+    local hit = make("TextButton", win, {Text = "", BackgroundTransparency = 1, Position = O(x,y), Size = O(w,18)})
+    local track = make("Frame", hit, {Position = O(0,7), Size = U(1,0,0,5), BorderSizePixel = 0,
+        BackgroundColor3 = Color3.fromRGB(60,68,66)}, 3)
+    local fill = make("Frame", track, {Size = U(0,0,1,0), BackgroundColor3 = ACCENT, BorderSizePixel = 0}, 3)
+    local down = false
+    local function set(i) onSet(math.clamp((i.Position.X - hit.AbsolutePosition.X) / hit.AbsoluteSize.X, 0, 1)) end
+    local function press(i)
+        return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+    end
+    hit.InputBegan:Connect(function(i) if press(i) then down = true; set(i) end end)
+    conns[#conns+1] = UIS.InputChanged:Connect(function(i)
+        if down and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then set(i) end
+    end)
+    conns[#conns+1] = UIS.InputEnded:Connect(function(i) if press(i) then down = false end end)
+    return fill
+end
+local seek = bar(312, 20, 260, function(a) if sound.TimeLength > 0 then sound.TimePosition = a * sound.TimeLength end end)
+local timeL = text(win, "0:00", 11, O(20,332), O(80,14), GREY)
+local leftL = text(win, "-0:00", 11, O(200,332), O(80,14), GREY)
+leftL.TextXAlignment = Enum.TextXAlignment.Right
+local vol; vol = bar(400, 44, 212, function(a) sound.Volume = a; vol.Size = U(a,0,1,0) end)
+vol.Size = U(sound.Volume,0,1,0)
+text(win, "🔈", 14, O(20,400), O(20,18)); text(win, "🔊", 14, O(264,400), O(20,18))
+
+-- Lirik ---------------------------------------------------------------
+local function clear()
+    for _, c in ipairs(view:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end
+    view.CanvasPosition = Vector2.zero
+end
+local function row(str, order, fn, size, color)
+    local b = make("TextButton", view, {Text = str, LayoutOrder = order, Size = U(1,0,0,0),
+        AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold,
+        TextSize = size or 16, TextColor3 = color or WHITE})
+    if fn then b.Activated:Connect(fn) end
+    return b
+end
+
+local function parseLrc(raw)
+    local out = {}
+    for line in tostring(raw or ""):gmatch("[^\r\n]+") do
+        local body = line:gsub("%[[%d:%.]+%]", ""):match("^%s*(.-)%s*$")
+        for m, s in line:gmatch("%[(%d+):([%d%.]+)%]") do
+            if body ~= "" and tonumber(s) then out[#out+1] = {t = tonumber(m)*60 + tonumber(s), text = body} end
+        end
+    end
+    table.sort(out, function(a, b) return a.t < b.t end)
+    return out
+end
+
+local note = ""
+local function fetchLyrics(song, my)
+    lines, active, note = {}, 0, "Mencari lirik..."
+    task.spawn(function()
+        local found, plain
+        pcall(function()
+            local q = song.title .. (song.artist ~= "File lokal" and (" " .. song.artist) or "")
+            local res = Http:JSONDecode(game:HttpGet("https://lrclib.net/api/search?q=" .. Http:UrlEncode(q)))
+            local best = math.huge
+            for _, r in ipairs(res) do
+                local diff = sound.TimeLength > 0 and math.abs((r.duration or 0) - sound.TimeLength) or 0
+                if type(r.syncedLyrics) == "string" and diff < best then best, found = diff, r.syncedLyrics end
+                if not plain and type(r.plainLyrics) == "string" then plain = r.plainLyrics end
+            end
+        end)
+        if my ~= token then return end
+        lines = parseLrc(song.lrc or found)
+        note = #lines > 0 and "" or (plain or "Lirik tidak ditemukan. Tempel lirik LRC lewat tombol di bawah.")
+        if tab == "lyrics" then refresh() end
+    end)
+end
+
+local function play(i)
+    local s = lib[i]
+    if not s then return end
+    idx, token, offset = i, token + 1, 0
+    local my = token
+    sound:Stop()
+    local ok = pcall(function()
+        sound.SoundId = s.path and (getcustomasset or getsynasset)(s.path) or ("rbxassetid://" .. s.id)
+    end)
+    titleL.Text, artistL.Text = s.title, ok and s.artist or "Gagal membuka file"
+    if not ok then return end
+    sound:Play()
+    task.spawn(function()
+        local n = 0
+        while not sound.IsLoaded and n < 50 do task.wait(0.1); n = n + 1 end
+        if my ~= token then return end
+        if not sound.IsLoaded then artistL.Text = "Audio gagal dimuat (privat / format rusak)" end
+        fetchLyrics(s, my)
+        if tab == "lyrics" then refresh() end
+    end)
+end
+local function step(d) if #lib > 0 then play((idx - 1 + d) % #lib + 1) end end
+conns[#conns+1] = sound.Ended:Connect(function() step(1) end)
+
+btn(win, "⏮", O(50,352), O(52,40), function() step(-1) end, 20)
+local playB = btn(win, "▶", O(124,352), O(52,40), function()
+    if sound.IsPlaying then sound:Pause() elseif sound.IsPaused then sound:Resume() else play(math.max(idx,1)) end
+end, 22)
+btn(win, "⏭", O(198,352), O(52,40), function() step(1) end, 20)
+
+-- Halaman: lirik / cari / playlist / tempel ----------------------------
+local function searchPage()
+    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,36), PlaceholderText = "Judul / artis, lalu Enter",
+        Text = "", TextColor3 = WHITE, BackgroundColor3 = Color3.fromRGB(32,44,42), Font = Enum.Font.Gotham,
+        TextSize = 13, ClearTextOnFocus = false}, 10)
+    local status = row("Cari di perpustakaan audio Roblox", 1, nil, 11, GREY)
+    box.FocusLost:Connect(function(enter)
+        if not enter or box.Text == "" then return end
+        status.Text = "Mencari..."
+        local ok, res = pcall(function()
+            local p = Instance.new("AudioSearchParams")
+            p.SearchKeyword = box.Text
+            return AssetService:SearchAudioAsync(p):GetCurrentPage()
+        end)
+        if not status.Parent then return end
+        if not ok then status.Text = "Pencarian gagal: " .. tostring(res) return end
+        status.Text = #res .. " hasil (ketuk untuk putar & simpan)"
+        for n, a in ipairs(res) do
+            row(a.Title .. "\n" .. (a.Artist ~= "" and a.Artist or "?"), n + 1, function()
+                local id = string.format("%.0f", a.Id)
+                for i, s in ipairs(lib) do if s.id == id then play(i) return end end
+                local s = {title = a.Title, artist = a.Artist, id = id}
+                saved[#saved+1] = s; lib[#lib+1] = s; persist(); play(#lib)
+            end, 13)
+        end
+    end)
+end
+
+local function pastePage()
+    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,160), Text = "", MultiLine = true,
+        PlaceholderText = "[00:12.00]baris pertama\n[00:17.20]baris kedua", TextColor3 = WHITE, TextWrapped = true,
+        BackgroundColor3 = Color3.fromRGB(32,44,42), Font = Enum.Font.Code, TextSize = 12,
+        ClearTextOnFocus = false, ClipsDescendants = true, TextYAlignment = Enum.TextYAlignment.Top}, 10)
+    row("✔ Pakai lirik ini", 1, function()
+        local s, parsed = lib[idx], parseLrc(box.Text)
+        if not s or #parsed == 0 then box.Text = "" box.PlaceholderText = "Putar lagu dulu & pakai format [mm:ss]" return end
+        s.lrc, lines, note, tab = box.Text, parsed, "", "lyrics"
+        persist(); refresh()
+    end, 14, ACCENT)
+end
+
+local labels = {}
+refresh = function()
+    clear(); labels, active = {}, 0
+    if tab == "search" then searchPage()
+    elseif tab == "paste" then pastePage()
+    elseif tab == "list" then
+        row("↻ Muat ulang folder " .. FOLDER, 0, function() loadLibrary(); idx = 0; refresh() end, 12, ACCENT)
+        for i, s in ipairs(lib) do
+            row((i == idx and "▶ " or "") .. s.title .. "\n" .. s.artist, i, function() play(i) end, 13)
+        end
+    else
+        for i, l in ipairs(lines) do
+            labels[i] = row(l.text, i, function() sound.TimePosition = math.max(0, l.t - offset) end, 17, GREY)
+            labels[i].TextTransparency = 0.45
+        end
+        if #lines == 0 then row(note ~= "" and note or "Pilih lagu di Playlist atau Cari.", 1, nil, 14, GREY) end
+    end
+end
+
+local function go(t) tab = t; refresh() end
+btn(win, "Lirik", O(16,436), O(62,32), function() go("lyrics") end, 12)
+btn(win, "Cari", O(84,436), O(62,32), function() go("search") end, 12)
+btn(win, "Playlist", O(152,436), O(62,32), function() go("list") end, 12)
+btn(win, "Tempel", O(220,436), O(64,32), function() go("paste") end, 12)
+btn(win, "Lirik −0.5s", O(16,478), O(130,28), function() offset = offset - 0.5 end, 11)
+btn(win, "Lirik +0.5s", O(154,478), O(130,28), function() offset = offset + 0.5 end, 11)
+btn(win, "Sembunyikan", O(90,512), O(120,22), function() win.Visible = false end, 11)
+
+local drag, start, origin
+handle.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        drag, start, origin = i, i.Position, win.Position
+        i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then drag = nil end end)
+    end
+end)
+conns[#conns+1] = UIS.InputChanged:Connect(function(i)
+    if drag and (i == drag or i.UserInputType == Enum.UserInputType.MouseMovement) then
+        local d = i.Position - start
+        win.Position = U(origin.X.Scale, origin.X.Offset + d.X, origin.Y.Scale, origin.Y.Offset + d.Y)
+    end
+end)
+
+local function clock(t) return string.format("%d:%02d", math.floor(t/60), math.floor(t%60)) end
+conns[#conns+1] = RunService.RenderStepped:Connect(function()
+    local pos, len = sound.TimePosition, sound.TimeLength
+    seek.Size = U(len > 0 and math.clamp(pos/len, 0, 1) or 0, 0, 1, 0)
+    timeL.Text, leftL.Text = clock(pos), "-" .. clock(math.max(0, len - pos))
+    playB.Text = sound.IsPlaying and "⏸" or "▶"
+    local cur = 0
+    for i, l in ipairs(lines) do if l.t <= pos + offset then cur = i else break end end
+    pill.Text = "♫  " .. (cur > 0 and lines[cur].text or titleL.Text)
+    local lb = labels[cur]
+    if tab == "lyrics" and cur ~= active and lb then
+        active = cur
+        for i, o in ipairs(labels) do
+            o.TextColor3 = i == cur and WHITE or GREY
+            o.TextTransparency = i == cur and 0 or math.min(0.75, 0.2 + math.abs(i - cur) * 0.18)
+        end
+        local y = (lb.AbsolutePosition.Y - view.AbsolutePosition.Y) / scale.Scale + view.CanvasPosition.Y - 80
+        TweenService:Create(view, TweenInfo.new(0.35), {CanvasPosition = Vector2.new(0, math.max(0, y))}):Play()
+    end
+end)
+
+shared.DiiMusic = {
+    Show = function() win.Visible = true end,
+    Destroy = function()
+        for _, c in ipairs(conns) do c:Disconnect() end
+        sound:Destroy(); gui:Destroy(); shared.DiiMusic = nil
+    end,
+}
+loadLibrary(); refresh()
+end
+Inv.musicTab = function()
+    clearContent()
+    label("🎵 MUSIK")
+    local function open()
+        if shared.DiiMusic then shared.DiiMusic.Show() else start() end
+    end
+    button("Buka Pemutar Musik", open)
+    button("Matikan Pemutar", function() if shared.DiiMusic then shared.DiiMusic.Destroy() end end)
+    open()
+end
+end)()
+
 makeTab("⭐  Premium", Inv.premiumTab) -- dipin paling atas
 do
     local pinned
