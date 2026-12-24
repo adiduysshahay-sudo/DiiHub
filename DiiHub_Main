@@ -32122,6 +32122,7 @@ local BG = Color3.fromRGB(12,20,19)
 local saved, lib, idx, tab, lines, active, token = {}, {}, 0, "lyrics", {}, 0, 0
 local offset, conns, refresh = 0, {}, nil
 local ext -- mode Spotify: jam lirik tanpa audio
+local requests, pending, reqButton = {}, nil, nil
 
 pcall(function() saved = Http:JSONDecode(readfile(SAVE)) end)
 local function persist() pcall(function() writefile(SAVE, Http:JSONEncode(saved)) end) end
@@ -32143,6 +32144,17 @@ local function loadLibrary()
         end
     end)
     for _, s in ipairs(saved) do lib[#lib+1] = s end
+    -- lagu dari menu Musik lama
+    local seen = {}
+    for _, s in ipairs(lib) do if s.id then seen[s.id] = true end end
+    local function add(title, id)
+        if id and not seen[id] then seen[id] = true; lib[#lib+1] = {title = title, artist = "Audio Roblox", id = id} end
+    end
+    add("About You", "74244279298033")
+    add("No One Noticed", "135609653444873")
+    pcall(function()
+        for _, s in ipairs(Http:JSONDecode(readfile("DiiUi_Playlist.json"))) do add(tostring(s.name), tostring(s.id)) end
+    end)
 end
 
 -- UI ------------------------------------------------------------------
@@ -32298,20 +32310,45 @@ end, 22)
 btn(win, "⏭", O(198,352), O(52,40), function() step(1) end, 20)
 
 -- Halaman: lirik / cari / playlist / tempel ----------------------------
+-- cari otomatis 0,8 detik setelah berhenti mengetik
+local function live(box, status, run)
+    local n = 0
+    local function go(enter)
+        if box.Text == "" or not box.Parent then return end
+        for _, c in ipairs(view:GetChildren()) do
+            if c:IsA("GuiObject") and c ~= box and c ~= status then c:Destroy() end
+        end
+        run(enter, box.Text)
+    end
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        n = n + 1
+        local mine = n
+        task.delay(0.8, function() if mine == n then go(false) end end)
+    end)
+    box.FocusLost:Connect(function(enter) if enter then n = n + 1; go(true) end end)
+end
+
 local function searchPage()
-    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,36), PlaceholderText = "Judul / artis, lalu Enter",
+    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,36), PlaceholderText = "Ketik judul / artis / ID audio",
         Text = "", TextColor3 = WHITE, BackgroundColor3 = Color3.fromRGB(32,44,42), Font = Enum.Font.Gotham,
         TextSize = 13, ClearTextOnFocus = false}, 10)
     local status = row("Cari di perpustakaan audio Roblox", 1, nil, 11, GREY)
-    box.FocusLost:Connect(function(enter)
-        if not enter or box.Text == "" then return end
+    live(box, status, function(enter, query)
+        local typed = box.Text:match("^%s*(%d+)%s*$") or box.Text:match("rbxassetid://(%d+)")
+        if typed then
+            if not enter then status.Text = "Tekan Enter untuk memutar ID ini" return end
+            for i, s in ipairs(lib) do if s.id == typed then play(i) return end end
+            local s = {title = "Lagu " .. typed, artist = "Audio Roblox", id = typed}
+            saved[#saved+1] = s; lib[#lib+1] = s; persist(); play(#lib)
+            return
+        end
         status.Text = "Mencari..."
         local ok, res = pcall(function()
             local p = Instance.new("AudioSearchParams")
             p.SearchKeyword = box.Text
             return AssetService:SearchAudioAsync(p):GetCurrentPage()
         end)
-        if not status.Parent then return end
+        if not status.Parent or box.Text ~= query then return end
         if not ok then status.Text = "Pencarian gagal: " .. tostring(res) return end
         status.Text = #res .. " hasil (ketuk untuk putar & simpan)"
         for n, a in ipairs(res) do
@@ -32339,17 +32376,16 @@ local function pastePage()
 end
 
 local function spotifyPage()
-    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,36), PlaceholderText = "Judul + artis, lalu Enter",
+    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,36), PlaceholderText = "Ketik judul + artis",
         Text = "", TextColor3 = WHITE, BackgroundColor3 = Color3.fromRGB(32,44,42), Font = Enum.Font.Gotham,
         TextSize = 13, ClearTextOnFocus = false}, 10)
     local status = row("Putar lagunya di Spotify, lalu tekan ▶ di sini bersamaan.", 1, nil, 11, GREY)
-    box.FocusLost:Connect(function(enter)
-        if not enter or box.Text == "" then return end
+    live(box, status, function(_, query)
         status.Text = "Mencari..."
         local ok, res = pcall(function()
             return Http:JSONDecode(game:HttpGet("https://lrclib.net/api/search?q=" .. Http:UrlEncode(box.Text)))
         end)
-        if not status.Parent then return end
+        if not status.Parent or box.Text ~= query then return end
         if not ok then status.Text = "Pencarian gagal, coba lagi." return end
         local n = 0
         for _, r in ipairs(res) do
@@ -32368,7 +32404,49 @@ local function spotifyPage()
         end
         status.Text = n > 0 and (n .. " lirik ditemukan") or "Tidak ada lirik sinkron untuk judul itu."
     end)
+    if pending then box.Text, pending = pending, nil end
 end
+
+local function requestPage()
+    row("Teman ketik di chat: !lagu judul artis", 0, nil, 11, GREY)
+    for i, r in ipairs(requests) do
+        row(r.query .. "\ndari " .. r.from, i, function()
+            table.remove(requests, table.find(requests, r))
+            reqButton.Text = "Request (" .. #requests .. ")"
+            local id = r.query:match("^(%d+)$")
+            if id then
+                for n, song in ipairs(lib) do if song.id == id then play(n) refresh() return end end
+                lib[#lib+1] = {title = "Lagu " .. id, artist = "Request " .. r.from, id = id}
+                play(#lib)
+                tab = "lyrics"
+            else
+                pending, tab = r.query, "spot"
+            end
+            refresh()
+        end, 13)
+    end
+end
+
+local lastFrom = {}
+local function onChat(player, message)
+    if not player then return end
+    local query = tostring(message):match("^%s*![Ll][Aa][Gg][Uu]%s+(.-)%s*$")
+    if not query or query == "" or #requests >= 20 then return end
+    if os.clock() - (lastFrom[player.UserId] or -10) < 5 then return end
+    for _, r in ipairs(requests) do if r.query == query then return end end
+    lastFrom[player.UserId] = os.clock()
+    requests[#requests+1] = {query = query, from = player.DisplayName}
+    reqButton.Text = "Request (" .. #requests .. ")"
+    if tab == "request" then refresh() end
+end
+pcall(function()
+    conns[#conns+1] = game:GetService("TextChatService").MessageReceived:Connect(function(m)
+        if m.TextSource then onChat(Players:GetPlayerByUserId(m.TextSource.UserId), m.Text) end
+    end)
+end)
+local function watch(p) conns[#conns+1] = p.Chatted:Connect(function(m) onChat(p, m) end) end
+for _, p in ipairs(Players:GetPlayers()) do watch(p) end
+conns[#conns+1] = Players.PlayerAdded:Connect(watch)
 
 local labels = {}
 refresh = function()
@@ -32376,6 +32454,7 @@ refresh = function()
     if tab == "search" then searchPage()
     elseif tab == "paste" then pastePage()
     elseif tab == "spot" then spotifyPage()
+    elseif tab == "request" then requestPage()
     elseif tab == "list" then
         row("↻ Muat ulang folder " .. FOLDER, 0, function() loadLibrary(); idx = 0; refresh() end, 12, ACCENT)
         for i, s in ipairs(lib) do
@@ -32397,8 +32476,9 @@ btn(win, "Playlist", O(152,436), O(62,32), function() go("list") end, 12)
 btn(win, "Tempel", O(220,436), O(64,32), function() go("paste") end, 12)
 btn(win, "Lirik −0.5s", O(16,478), O(130,28), function() offset = offset - 0.5 end, 11)
 btn(win, "Lirik +0.5s", O(154,478), O(130,28), function() offset = offset + 0.5 end, 11)
-btn(win, "Lirik Spotify", O(16,512), O(130,22), function() go("spot") end, 11)
-btn(win, "Sembunyikan", O(154,512), O(130,22), function() win.Visible = false end, 11)
+btn(win, "Lirik Spotify", O(16,512), O(86,22), function() go("spot") end, 11)
+reqButton = btn(win, "Request (0)", O(107,512), O(86,22), function() go("request") end, 11)
+btn(win, "Sembunyikan", O(198,512), O(86,22), function() win.Visible = false end, 11)
 
 local drag, start, origin
 handle.InputBegan:Connect(function(i)
