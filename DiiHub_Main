@@ -32121,6 +32121,7 @@ local WHITE, GREY, ACCENT = Color3.new(1,1,1), Color3.fromRGB(150,160,158), Colo
 local BG = Color3.fromRGB(12,20,19)
 local saved, lib, idx, tab, lines, active, token = {}, {}, 0, "lyrics", {}, 0, 0
 local offset, conns, refresh = 0, {}, nil
+local ext -- mode Spotify: jam lirik tanpa audio
 
 pcall(function() saved = Http:JSONDecode(readfile(SAVE)) end)
 local function persist() pcall(function() writefile(SAVE, Http:JSONEncode(saved)) end) end
@@ -32209,7 +32210,7 @@ local function bar(y, x, w, onSet)
     conns[#conns+1] = UIS.InputEnded:Connect(function(i) if press(i) then down = false end end)
     return fill
 end
-local seek = bar(312, 20, 260, function(a) if sound.TimeLength > 0 then sound.TimePosition = a * sound.TimeLength end end)
+local seek = bar(312, 20, 260, function(a) if ext then ext.pos = a * ext.len elseif sound.TimeLength > 0 then sound.TimePosition = a * sound.TimeLength end end)
 local timeL = text(win, "0:00", 11, O(20,332), O(80,14), GREY)
 local leftL = text(win, "-0:00", 11, O(200,332), O(80,14), GREY)
 leftL.TextXAlignment = Enum.TextXAlignment.Right
@@ -32268,7 +32269,7 @@ end
 local function play(i)
     local s = lib[i]
     if not s then return end
-    idx, token, offset = i, token + 1, 0
+    idx, token, offset, ext = i, token + 1, 0, nil
     local my = token
     sound:Stop()
     local ok = pcall(function()
@@ -32291,7 +32292,8 @@ conns[#conns+1] = sound.Ended:Connect(function() step(1) end)
 
 btn(win, "⏮", O(50,352), O(52,40), function() step(-1) end, 20)
 local playB = btn(win, "▶", O(124,352), O(52,40), function()
-    if sound.IsPlaying then sound:Pause() elseif sound.IsPaused then sound:Resume() else play(math.max(idx,1)) end
+    if ext then ext.on = not ext.on
+    elseif sound.IsPlaying then sound:Pause() elseif sound.IsPaused then sound:Resume() else play(math.max(idx,1)) end
 end, 22)
 btn(win, "⏭", O(198,352), O(52,40), function() step(1) end, 20)
 
@@ -32336,11 +32338,44 @@ local function pastePage()
     end, 14, ACCENT)
 end
 
+local function spotifyPage()
+    local box = make("TextBox", view, {LayoutOrder = 0, Size = U(1,0,0,36), PlaceholderText = "Judul + artis, lalu Enter",
+        Text = "", TextColor3 = WHITE, BackgroundColor3 = Color3.fromRGB(32,44,42), Font = Enum.Font.Gotham,
+        TextSize = 13, ClearTextOnFocus = false}, 10)
+    local status = row("Putar lagunya di Spotify, lalu tekan ▶ di sini bersamaan.", 1, nil, 11, GREY)
+    box.FocusLost:Connect(function(enter)
+        if not enter or box.Text == "" then return end
+        status.Text = "Mencari..."
+        local ok, res = pcall(function()
+            return Http:JSONDecode(game:HttpGet("https://lrclib.net/api/search?q=" .. Http:UrlEncode(box.Text)))
+        end)
+        if not status.Parent then return end
+        if not ok then status.Text = "Pencarian gagal, coba lagi." return end
+        local n = 0
+        for _, r in ipairs(res) do
+            if type(r.syncedLyrics) == "string" and type(r.duration) == "number" then
+                n = n + 1
+                local name, artist = tostring(r.trackName), tostring(r.artistName)
+                row(name .. "\n" .. artist, n + 1, function()
+                    token, offset, idx = token + 1, 0, 0
+                    sound:Stop()
+                    ext = {pos = 0, len = r.duration, on = false}
+                    lines, note, tab = parseLrc(r.syncedLyrics), "", "lyrics"
+                    titleL.Text, artistL.Text = name, artist .. " · mode Spotify"
+                    refresh()
+                end, 13)
+            end
+        end
+        status.Text = n > 0 and (n .. " lirik ditemukan") or "Tidak ada lirik sinkron untuk judul itu."
+    end)
+end
+
 local labels = {}
 refresh = function()
     clear(); labels, active = {}, 0
     if tab == "search" then searchPage()
     elseif tab == "paste" then pastePage()
+    elseif tab == "spot" then spotifyPage()
     elseif tab == "list" then
         row("↻ Muat ulang folder " .. FOLDER, 0, function() loadLibrary(); idx = 0; refresh() end, 12, ACCENT)
         for i, s in ipairs(lib) do
@@ -32348,7 +32383,7 @@ refresh = function()
         end
     else
         for i, l in ipairs(lines) do
-            labels[i] = row(l.text, i, function() sound.TimePosition = math.max(0, l.t - offset) end, 17, GREY)
+            labels[i] = row(l.text, i, function() local t = math.max(0, l.t - offset); if ext then ext.pos = t else sound.TimePosition = t end end, 17, GREY)
             labels[i].TextTransparency = 0.45
         end
         if #lines == 0 then row(note ~= "" and note or "Pilih lagu di Playlist atau Cari.", 1, nil, 14, GREY) end
@@ -32362,7 +32397,8 @@ btn(win, "Playlist", O(152,436), O(62,32), function() go("list") end, 12)
 btn(win, "Tempel", O(220,436), O(64,32), function() go("paste") end, 12)
 btn(win, "Lirik −0.5s", O(16,478), O(130,28), function() offset = offset - 0.5 end, 11)
 btn(win, "Lirik +0.5s", O(154,478), O(130,28), function() offset = offset + 0.5 end, 11)
-btn(win, "Sembunyikan", O(90,512), O(120,22), function() win.Visible = false end, 11)
+btn(win, "Lirik Spotify", O(16,512), O(130,22), function() go("spot") end, 11)
+btn(win, "Sembunyikan", O(154,512), O(130,22), function() win.Visible = false end, 11)
 
 local drag, start, origin
 handle.InputBegan:Connect(function(i)
@@ -32379,11 +32415,15 @@ conns[#conns+1] = UIS.InputChanged:Connect(function(i)
 end)
 
 local function clock(t) return string.format("%d:%02d", math.floor(t/60), math.floor(t%60)) end
-conns[#conns+1] = RunService.RenderStepped:Connect(function()
+conns[#conns+1] = RunService.RenderStepped:Connect(function(dt)
     local pos, len = sound.TimePosition, sound.TimeLength
+    if ext then
+        if ext.on then ext.pos = math.min(ext.len, ext.pos + dt) end
+        pos, len = ext.pos, ext.len
+    end
     seek.Size = U(len > 0 and math.clamp(pos/len, 0, 1) or 0, 0, 1, 0)
     timeL.Text, leftL.Text = clock(pos), "-" .. clock(math.max(0, len - pos))
-    playB.Text = sound.IsPlaying and "⏸" or "▶"
+    playB.Text = (ext and ext.on or not ext and sound.IsPlaying) and "⏸" or "▶"
     local cur = 0
     for i, l in ipairs(lines) do if l.t <= pos + offset then cur = i else break end end
     pill.Text = "♫  " .. (cur > 0 and lines[cur].text or titleL.Text)
@@ -32400,7 +32440,7 @@ conns[#conns+1] = RunService.RenderStepped:Connect(function()
 end)
 
 shared.DiiMusic = {
-    Show = function() win.Visible = true end,
+    Show = function(page) win.Visible = true; if page then go(page) end end,
     Destroy = function()
         for _, c in ipairs(conns) do c:Disconnect() end
         sound:Destroy(); gui:Destroy(); shared.DiiMusic = nil
@@ -32411,12 +32451,13 @@ end
 Inv.musicTab = function()
     clearContent()
     label("🎵 MUSIK")
-    local function open()
-        if shared.DiiMusic then shared.DiiMusic.Show() else start() end
+    local function open(page)
+        if not shared.DiiMusic then start() end
+        shared.DiiMusic.Show(page)
     end
-    button("Buka Pemutar Musik", open)
+    button("Buka Pemutar Musik", function() open() end)
+    button("Lirik Spotify", function() open("spot") end)
     button("Matikan Pemutar", function() if shared.DiiMusic then shared.DiiMusic.Destroy() end end)
-    open()
 end
 end)()
 
