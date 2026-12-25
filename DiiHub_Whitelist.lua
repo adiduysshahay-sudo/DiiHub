@@ -48,6 +48,7 @@ return {
         "szkeanzy",
         "yeuciee4",
         "MIXKAEL8", 
+        "pwcewl",
     },
     UserIds = {
         9348184690,
