@@ -31744,6 +31744,143 @@ end)()
 
 
 --####################################################################
+-- MODUL NATURAL DISASTER (menu khusus premium, tidak mengubah kode VR)
+-- Puing hanya dibuat di client: tidak menyentuh part asli / pemain lain.
+--####################################################################
+;(function()
+    local RunService = game:GetService("RunService")
+    if shared.DiiND and shared.DiiND.Stop then pcall(shared.DiiND.Stop) end
+
+    local N = {Ring = false, Warn = false, Count = 70, Radius = 18, Speed = 40, Height = 4, Conns = {}}
+    shared.DiiND = N
+    local folder, pieces, ringConn, gui
+
+    local function stopRing()
+        if ringConn then ringConn:Disconnect() ringConn = nil end
+        if folder then folder:Destroy() folder = nil end
+        pieces = nil
+    end
+
+    local function startRing()
+        stopRing()
+        folder = Instance.new("Folder")
+        folder.Name = "DiiND_Puing"
+        folder.Parent = workspace.CurrentCamera
+        pieces = {}
+        local rng = Random.new()
+        for i = 1, N.Count do
+            local p = Instance.new("Part")
+            local s = rng:NextNumber(0.8, 3.2)
+            p.Size = i % 5 == 0 and Vector3.new(0.3, 0.4, s * 1.4) or Vector3.new(s, s * 0.8, s)
+            p.Color = i % 5 == 0 and Color3.fromRGB(70, 62, 58) or Color3.fromRGB(215, 218, 224)
+            p.Material = Enum.Material.SmoothPlastic
+            p.Anchored = true
+            p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = false, false, false, false
+            p.Parent = folder
+            pieces[i] = {part = p, a = i / N.Count * math.pi * 2, r = rng:NextNumber(-3, 3),
+                y = rng:NextNumber(-2, 2), spin = rng:NextNumber(-3, 3)}
+        end
+        local t = 0
+        ringConn = RunService.RenderStepped:Connect(function(dt)
+            local char = LP.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            t = t + dt
+            local turn = t * N.Speed / 40
+            for _, q in ipairs(pieces) do
+                local a = q.a + turn
+                local r = N.Radius + q.r
+                local y = N.Height + q.y + math.sin(a * 3 + t * 2) * 1.5
+                q.part.CFrame = CFrame.new(root.Position + Vector3.new(math.cos(a) * r, y, math.sin(a) * r))
+                    * CFrame.Angles(t * q.spin, a, t * q.spin * 0.5)
+            end
+        end)
+    end
+
+    local function hideWarn()
+        if gui then gui:Destroy() gui = nil end
+    end
+
+    local function showWarn(name)
+        hideWarn()
+        gui = Instance.new("ScreenGui")
+        gui.Name = "DiiND_Warn"
+        gui.ResetOnSpawn = false
+        gui.Parent = LP:WaitForChild("PlayerGui")
+        local l = Instance.new("TextLabel")
+        l.AnchorPoint = Vector2.new(0.5, 0)
+        l.Position = UDim2.new(0.5, 0, 0, 12)
+        l.Size = UDim2.fromOffset(280, 44)
+        l.BackgroundColor3 = Color3.fromRGB(215, 60, 60)
+        l.TextColor3 = Color3.new(1, 1, 1)
+        l.Font = Enum.Font.GothamBold
+        l.TextSize = 15
+        l.TextWrapped = true
+        l.Text = "⚠ Peringatan Bencana ⚠\n" .. name
+        l.Parent = gui
+        Instance.new("UICorner", l).CornerRadius = UDim.new(0, 8)
+    end
+
+    -- Natural Disaster Survival menaruh "SurvivalTag" di karakter saat bencana dimulai
+    local function startWarn()
+        local last, acc = nil, 0
+        N.Conns.warn = RunService.Heartbeat:Connect(function(dt)
+            acc = acc + dt
+            if acc < 0.5 then return end
+            acc = 0
+            local char = LP.Character
+            local tag = char and char:FindFirstChild("SurvivalTag")
+            local name = tag and tag:IsA("StringValue") and tag.Value or nil
+            if name ~= last then
+                last = name
+                if name then showWarn(name) else hideWarn() end
+            end
+        end)
+    end
+
+    local function stopWarn()
+        if N.Conns.warn then N.Conns.warn:Disconnect() N.Conns.warn = nil end
+        hideWarn()
+    end
+
+    function N.Stop()
+        N.Ring, N.Warn = false, false
+        stopRing()
+        stopWarn()
+    end
+
+    local function setRing()
+        N.Ring = not N.Ring
+        if N.Ring then startRing() else stopRing() end
+    end
+    local function setWarn()
+        N.Warn = not N.Warn
+        if N.Warn then startWarn() else stopWarn() end
+    end
+
+    function Inv.disasterTab()
+        clearContent()
+        if not (Inv.IsStaff or Inv.IsPremium) then
+            label("🔒 Natural Disaster khusus Premium / Admin / Owner")
+            return
+        end
+        label("🌪 NATURAL DISASTER")
+        toggleButton("🌪 Puing Berputar (visual)", function() return N.Ring end, setRing)
+        toggleButton("⚠ Peringatan Bencana", function() return N.Warn end, setWarn)
+        slider("ND Jumlah Puing", 20, 150, N.Count, 10, function(v)
+            if v ~= N.Count then
+                N.Count = v
+                if N.Ring then startRing() end
+            end
+        end)
+        slider("ND Jarak Putaran", 6, 50, N.Radius, 1, function(v) N.Radius = v end)
+        slider("ND Kecepatan", 0, 150, N.Speed, 5, function(v) N.Speed = v end)
+        slider("ND Tinggi", -2, 25, N.Height, 1, function(v) N.Height = v end)
+        label("Puing hanya terlihat di layar kamu sendiri.")
+    end
+end)()
+
+--####################################################################
 -- [SECTION 13] REGISTRASI TAB SIDEBAR & AUTO-RESTORE
 -- Daftar seluruh makeTab(...) sidebar, pemulihan Auto Save & notifikasi load
 --####################################################################
@@ -32574,6 +32711,7 @@ makeTab("🛒  Grobak", cartTab)
 makeTab("👤  Salin Avatar", avatarTab)
 makeTab("🪙  Coin Hutan", coinHutanTab)
 makeTab("🕺  New Animation and Emote", Inv.newEmoteTab)
+makeTab("🌪  Natural Disaster", Inv.disasterTab)
 makeTab("🔪  VD", Inv.vdTab)
 makeTab("🎵  Musik", Inv.musicTab)
 makeTab("🌐  Server & Pengguna", Inv.serverPenggunaTab)
